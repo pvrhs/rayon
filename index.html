@@ -2518,6 +2518,8 @@ const own = new WeakMap();
 Object.defineProperty(THREE.Material.prototype, 'onBeforeCompile', { configurable: true, set(f) { own.set(this, f); }, get() { const m = this, f = own.get(m); return (s, r) => { f?.call(m, s, r); if (!/project_vertex|worldpos_vertex|relV\(/.test(s.vertexShader)) return; s.uniforms.tE = uE; s.uniforms.uEi = uI; s.uniforms.uE0 = m.isMeshDepthMaterial || m.isMeshDistanceMaterial ? zero : u0; s.vertexShader = HEAD + s.vertexShader; }; } });
 THREE.Material.prototype.customProgramCacheKey = function () { const f = own.get(this); return f ? f.toString() : 'relief'; };
 
+const twin = (m) => { const c = m.clone(), f = own.get(m); if (f) own.set(c, f); return c; };
+
 const sp = new THREE.Sphere(), FP = THREE.Frustum.prototype, lift = (f) => { if (relief.on) { sp.center.y += samp(sp.center.x, sp.center.z) - u0.value; sp.radius += Math.min(3, sp.radius * 0.35); } return f.intersectsSphere(sp); };
 FP.intersectsObject = function (o) { const q = o.boundingSphere !== undefined ? o : o.geometry; if (q.boundingSphere === null) q.computeBoundingSphere(); sp.copy(q.boundingSphere).applyMatrix4(o.matrixWorld); return lift(this); };
 FP.intersectsSprite = function (o) { sp.center.set(0, 0, 0).applyMatrix4(o.matrixWorld); sp.radius = 0.75; return lift(this); };
@@ -2587,7 +2589,7 @@ function buildSteps(scene, mats, world) {
   if (!L.length) return; for (const [Q, mt] of [[L, mats.bare], [X, mats.bare]]) { const g = merge(Q), m = new THREE.Mesh(g, mt); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; scene.add(m); }
 }
 
-return {relief,rigid,loadRelief,buildSteps};})();
+return {relief,twin,rigid,loadRelief,buildSteps};})();
 $m.building=(()=>{const THREE=$m.three;
 const {inside:inside}=$m.world;
 const {LOOK:LOOK,HOME:HOME}=$m.config;
@@ -5948,9 +5950,10 @@ function makeLaw({ autos, life, world, nav, talk, audio, say, api }) {
   let heat = 0, unseen = 0, state = 'post', t0 = 0, path = null, pi = 0, re = 0, stuck = 0, rev = 0, fails = 0, boomT = -9, clock = 0, bustT = 0, tick = 0, last = { x: 0, z: 0 }; const calls = []; let waveT = 6, sent = 0, calm = 0, quiet = 0; const mode = () => api.mode?.() ?? 1, WANT = () => (mode() > 1 ? [0, 0, 4, 6, 8, 10] : [0, 0, 2, 4, 5, 7]), MORE = [0, 0, 3, 6, 9, 12];
   const stars = () => Math.min(5, Math.floor(heat + 0.3)), dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), pos = (f) => f.g.position, free = () => !car.wreck && !car.burning && life.ride !== car && (!car.by || car.by === TAG) && car.hp > 5;
   const crew = () => (stars() >= 3 || riot.some((f) => !f.gone) ? [...cops, ...riot] : cops), out = () => [...cops, ...riot].filter((f) => !f.gone);
-  const hide = (f) => { f.gone = true; f.mood = null; f.down = null; f.talking = false; pos(f).set(0, -500, 0); f.c[0] = 1e6; f.g.visible = false; };
-  const show = (f, x, z) => { const q = { x, y: car.pos.y + 0.3, z }; world.resolve(q, 0.3); f.gone = false; f.down = null; f.mood = null; f.hp = undefined; f.stag = 0; f.m = 0; life.suit(f); f.g.rotation.order = 'XYZ'; for (const o of [...f.l, ...f.arms, ...f.kn, ...f.el, f.head]) o.rotation.set(0, 0, 0); f.g.rotation.set(0, f.a, 0); pos(f).set(q.x, world.height(q.x, q.z, car.pos.y + 0.4), q.z); f.c[2] = 0.24; f.back = 0; };
-  const post = () => { for (const f of cops) { f.gone = false; f.mood = null; f.down = null; f.back = 0; f.c[2] = 0.24; f.g.rotation.set(0, f.a, 0); pos(f).set(f.stand.x, pos(f).y < -99 ? 0 : pos(f).y, f.stand.z); } for (const f of riot) hide(f); for (const f of tih) if (f.mood?.law) { f.mood = null; f.back = 0; } state = 'post'; path = null; if (car.by === TAG) car.by = null; };
+  const body = (f) => { if (f.dead && f.down) life.bury?.(f); };
+  const hide = (f) => { body(f); f.gone = true; f.mood = null; f.down = null; f.talking = false; pos(f).set(0, -500, 0); f.c[0] = 1e6; f.g.visible = false; };
+  const show = (f, x, z) => { body(f); const q = { x, y: car.pos.y + 0.3, z }; world.resolve(q, 0.3); f.gone = false; f.down = null; f.mood = null; f.hp = undefined; f.stag = 0; f.m = 0; life.suit(f); f.g.rotation.order = 'XYZ'; for (const o of [...f.l, ...f.arms, ...f.kn, ...f.el, f.head]) o.rotation.set(0, 0, 0); f.g.rotation.set(0, f.a, 0); pos(f).set(q.x, world.height(q.x, q.z, car.pos.y + 0.4), q.z); f.c[2] = 0.24; f.back = 0; };
+  const post = () => { for (const f of cops) { body(f); f.dead = 0; f.hp = undefined; f.gone = false; f.mood = null; f.down = null; f.back = 0; f.c[2] = 0.24; f.g.rotation.set(0, f.a, 0); pos(f).set(f.stand.x, pos(f).y < -99 ? 0 : pos(f).y, f.stand.z); } for (const f of riot) hide(f); for (const f of tih) if (f.mood?.law) { f.mood = null; f.back = 0; } state = 'post'; path = null; if (car.by === TAG) car.by = null; };
   const park = () => { if (free()) { car.pos.copy(car.home); car.a = car.a0; car.vx = car.vz = car.w = car.v = car.st = 0; car.pos.y = world.height(car.pos.x, car.pos.z, 1); autos.promote(car); autos.rest(car); } post(); };
   const law = {
     get stars() { return stars(); }, get heat() { return heat; }, get hot() { return unseen < 1.5; }, get state() { return state; }, car, cops, riot, tih,
@@ -5984,7 +5987,7 @@ function makeLaw({ autos, life, world, nav, talk, audio, say, api }) {
 
   function wave(dt, n) {
     waveT -= dt; if (n < 2 || waveT > 0 || unseen > 14 || !nav.N.length) return; waveT = n > 3 ? 2.5 : 4.5; if (out().filter((f) => !f.down).length >= WANT()[n] || (mode() < 2 && sent >= MORE[n])) return;
-    const far = (f) => dist(pos(f), A), L = [...(state === 'foot' ? cops : []), ...riot].filter((f) => (f.gone ? !f.med : f.down && !f.med && f.down.t > 45 && far(f) > 25)); if (!L.length) return; const f = L[Math.floor(Math.random() * L.length)];
+    const far = (f) => dist(pos(f), A), L = [...(state === 'foot' ? cops : []), ...riot].filter((f) => (f.gone ? !f.med : f.dead && f.down && !f.med && f.down.t > 8 && life.load?.f !== f)); if (!L.length) return; const f = L[Math.floor(Math.random() * L.length)];
     const near = nav.around(A.x, A.z, 62); if (!near.length) return; for (let i = 0; i < 60; i++) { const q = nav.N[near[Math.floor(Math.random() * near.length)]], d = dist(q, A); if (d < 24 || d > 62 || (d < 48 && clear(q, A))) continue; f.a = Math.atan2(A.x - q.x, A.z - q.z); show(f, q.x + Math.random() * 2 - 1, q.z + Math.random() * 2 - 1); pos(f).y = world.height(pos(f).x, pos(f).z, 1); sent++; go(f, null); if (Math.random() < 0.5) talk.bark(f, 'see'); return; }
   }
   function clear(a, b) { return world.ray(a.x, a.z, b.x, b.z, Math.max(a.y, 0) + 1.2) > 0.985; }
@@ -6042,7 +6045,7 @@ function makeMedics({ scene, autos, life, world, nav, talk, say, api }) {
   const show = (f, x, z, a) => { const q = { x, y: car.pos.y + 0.3, z }; world.resolve(q, 0.3); f.gone = false; f.down = f.mood = null; f.dead = 0; f.hp = undefined; f.m = 0; f.a = a; life.suit(f); f.g.rotation.order = 'XYZ'; f.g.rotation.set(0, a, 0); flat(f); pos(f).set(q.x, world.height(q.x, q.z, car.pos.y + 0.4), q.z); f.c[2] = 0.24; f.back = 0; };
   const park = () => { cot.visible = false; for (const f of crew) hide(f); if (life.ride !== car) { if (!car.wreck && !car.burning) autos.renew(car); car.by = null; car.beam = 0; } state = 'idle'; job = null; path = null; wait = clock + 6; };
 
-  const need = (f) => f.dead && f.down && f.down.up < 0 && !f.med && !f.o.med && f.down.t > 4 && Math.abs(pos(f).y - world.height(pos(f).x, pos(f).z, 1)) < 2.4 && pos(f).y < 3;
+  const need = (f) => f.dead && f.down && !f.down.seen && f.down.up < 0 && !f.med && !f.o.med && f.down.t > 4 && Math.abs(pos(f).y - world.height(pos(f).x, pos(f).z, 1)) < 2.4 && pos(f).y < 3;
   const list = (at, R) => life.folk.filter((f) => need(f) && !lost.includes(f) && dist(pos(f), at) < R).sort((a, b) => dist(pos(a), at) - dist(pos(b), at));
   const where = (f) => (f.down?.p ? { x: (f.down.p[1].x + f.down.p[2].x + f.down.p[3].x + f.down.p[4].x) / 4, y: pos(f).y, z: (f.down.p[1].z + f.down.p[2].z + f.down.p[3].z + f.down.p[4].z) / 4 } : pos(f));
   function call(f) {
@@ -6069,8 +6072,9 @@ function makeMedics({ scene, autos, life, world, nav, talk, say, api }) {
 
   function work(dt) {
     const up = crew.filter((f) => !f.gone && !f.down); job.t += dt; const { f } = job; if (!up.length || life.ride === car || car.wreck) { drop(); state = 'back'; t0 = clock; return; } const a = up[0], b = up[1];
-    if (job.k === 'run') { if (!f.down) { leave(f); next(); return; } const T = where(f), ux = Math.sin(a.a), uz = Math.cos(a.a); const d = life.march(a, T.x, T.z, 4.6, dt, 0.62); if (b) life.march(b, T.x + uz * 0.9 + ux * 0.2, T.z - ux * 0.9 + uz * 0.2, 4.4, dt, 0.5); if (d < 0.75) { job.k = 'help'; job.t = 0; if (dist(T, A) < 25) talk.over(a, pick(['Разойдись, дай воздуха!', 'Пульс есть, качаем.', 'Давай, дыши, родной.', 'Отойдите все, работаем.'])); } else if (job.t > 26) { lost.push(f); f.down.hold = f.down.t + 1; leave(f); next(); } return; }
+    if (job.k === 'run') { if (!f.down) { leave(f); next(); return; } const T = where(f), ux = Math.sin(a.a), uz = Math.cos(a.a); const d = life.march(a, T.x, T.z, 4.6, dt, 0.62); if (b) life.march(b, T.x + uz * 0.9 + ux * 0.2, T.z - ux * 0.9 + uz * 0.2, 4.4, dt, 0.5); if (d < 0.75) { job.k = 'help'; job.t = 0; if (dist(T, A) < 25) talk.over(a, pick(['Разойдись, дай воздуха!', 'Пульс есть, качаем.', 'Давай, дыши, родной.', 'Отойдите все, работаем.'])); } else if (job.t > 26) { lost.push(f); f.down.hold = 1e9; leave(f); next(); } return; }
     if (job.k === 'help') { if (!f.down) { leave(f); next(); return; } const T = where(f), t = clock; kneel(a, T, t, true); if (b) { if (dist(pos(b), T) > 1.15 && job.t < 2.5) life.march(b, T.x, T.z, 3, dt, 0.8); else kneel(b, T, t, false); }
+      if ((f.o.gear || f.rot) && job.t > 3) { f.down.seen = 1; talk.over(a, pick(['Этот всё. Холодный.', 'Поздно. Накрывать нечем, пусть лежит.', 'Пульса нет. Поехали отсюда.', 'Готов. Это уже не к нам.'])); for (const m of up) { flat(m); pos(m).y = world.height(pos(m).x, pos(m).z, pos(m).y + 0.7); } leave(f); next(); return; }
       if (job.t > 5.5) { if (up.length < 2 || Math.random() < 0.45) { f.dead = 0; f.meek = 1; f.down.hold = f.down.t; talk.over(a, pick(['Живой! Вставай потихоньку.', 'Жить будет. Иди домой, отлежись.', 'Всё, оклемался. Больше не падай.'])); job.k = 'wake'; job.t = 0; for (const m of up) { flat(m); pos(m).y = world.height(pos(m).x, pos(m).z, pos(m).y + 0.7); } } else lift(f, a, b); } return; }
     if (job.k === 'wake') { if (job.t > 2.4) { leave(f); next(); } return; }
 
@@ -6082,10 +6086,10 @@ function makeMedics({ scene, autos, life, world, nav, talk, say, api }) {
   }
   function lift(f, a, b) { const T = where(f), d = f.down; f.down = null; f.dead = 0; f.c[0] = 1e6; flat(f); f.sh.visible = false; f.task = () => {}; job = { f, k: 'carry', t: 0, c: { x: T.x, y: world.height(T.x, T.z, T.y + 0.5), z: T.z }, a: d ? Math.atan2(d.p[3].x + d.p[4].x - d.p[1].x - d.p[2].x, d.p[3].z + d.p[4].z - d.p[1].z - d.p[2].z) : 0, w: 0, s: Math.random() < 0.5 ? 1 : -1 }; for (const m of [a, b]) flat(m); talk.over(b, pick(['Грузим. Раз, два, взяли.', 'В реанимацию его.', 'Аккуратнее, голову держи.'])); }
 
-  function drop() { cot.visible = false; const f = job?.f; if (f && job.k === 'carry' && !f.gone) { f.task = null; pos(f).y = job.c.y + 0.3; life.knock(f, 0.4, 0.4, 'punch'); f.dead = 1; if (f.down) f.down.hold = 150; } else if (f?.down) f.down.hold = Math.max(150, f.down.t + 30); leave(f); job = null; }
+  function drop() { cot.visible = false; const f = job?.f; if (f && job.k === 'carry' && !f.gone) { f.task = null; pos(f).y = job.c.y + 0.3; life.knock(f, 0.4, 0.4, 'punch'); f.dead = 1; if (f.down) f.down.hold = 1e9; } else if (f?.down) f.down.hold = 1e9; leave(f); job = null; }
   for (const f of crew) hide(f);
   return {
-    car, crew, get state() { return state; }, get job() { return job; }, away, reset() { if (job) drop(); for (const q of away) q.t = 0; if (state !== 'idle') park(); lost.length = 0; },
+    car, crew, get state() { return state; }, get job() { return job; }, away, rest(f) { hide(f); f.med = 0; away.push({ f, t: clock + (f.o.gear ? 45 : 70) }); }, reset() { if (job) drop(); for (const q of away) q.t = 0; if (state !== 'idle') park(); lost.length = 0; },
     update(dt) {
       clock += dt; for (const f of crew) if (!f.gone && f.mood && f.task) f.mood = null;
 
@@ -6104,6 +6108,61 @@ function makeMedics({ scene, autos, life, world, nav, talk, say, api }) {
 }
 
 return {makeMedics};})();
+$m.corpse=(()=>{const THREE=$m.three;
+const {clamp:clamp}=$m.util;
+const {rigid:rigid,twin:twin}=$m.relief;
+
+const FRESH = [[0, 1, 1, 1], [22, 0.94, 0.96, 0.92], [60, 0.72, 0.84, 0.6], [140, 0.42, 0.46, 0.28], [280, 0.17, 0.15, 0.11]], CLOTH = [[0, 1, 1, 1], [60, 0.88, 0.86, 0.8], [160, 0.58, 0.54, 0.45], [300, 0.36, 0.33, 0.27]];
+const mix = (L, t, out) => { let i = 1; while (i < L.length - 1 && t > L[i][0]) i++; const a = L[i - 1], b = L[i], k = clamp((t - a[0]) / (b[0] - a[0]), 0, 1); return out.setRGB(a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k, a[3] + (b[3] - a[3]) * k, THREE.SRGBColorSpace); };
+const STINK = ['Фу, чем это воняет?', 'Господи, он же мёртвый!', 'Да уберите его кто-нибудь.', 'Ой, меня сейчас вырвет.', 'Сколько он тут уже лежит?', 'Не смотрю, не смотрю.'];
+
+function makeCorpses({ scene, world, life, medics, talk, audio, player, lite }) {
+  const list = [], MAX = lite ? 6 : 14, tint = new THREE.Color(), pick = (L) => L[Math.floor(Math.random() * L.length)];
+  const stainT = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); for (let i = 0; i < 26; i++) { const a = Math.random() * 6.28, d = Math.random() * 26, x = 64 + Math.cos(a) * d, y = 64 + Math.sin(a) * d, R = 14 + Math.random() * 20, q = g.createRadialGradient(x, y, 1, x, y, R); q.addColorStop(0, 'rgba(30,20,10,.34)'); q.addColorStop(0.7, 'rgba(38,28,14,.2)'); q.addColorStop(1, 'rgba(40,32,18,0)'); g.fillStyle = q; g.fillRect(0, 0, 128, 128); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+  const stainM = new THREE.MeshBasicMaterial({ map: stainT, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }), stainG = new THREE.PlaneGeometry(1, 1, 3, 3).rotateX(-Math.PI / 2);
+
+  const NB = lite ? 2 : 3, NF = lite ? 7 : 13, fg = new THREE.BufferGeometry(), fp = new Float32Array(NB * NF * 3).fill(-500); fg.setAttribute('position', new THREE.BufferAttribute(fp, 3)); const flies = new THREE.Points(fg, new THREE.PointsMaterial({ color: '#0b0c0a', size: 0.021 })); flies.frustumCulled = false; scene.add(flies);
+  const seed = Array.from({ length: NB * NF }, () => [Math.random() * 6.28, 1.6 + Math.random() * 3.4, 0.12 + Math.random() * 0.42, Math.random() * 6.28, Math.random() < 0.3 ? 1 : 0]);
+
+  function copy(f) {
+    const src = Object.values(f.suits).find((q) => q.g.visible); if (!src) return null; const A = [], B = [], g = src.g.clone(true); src.g.traverse((o) => A.push(o)); g.traverse((o) => B.push(o)); const to = new Map(A.map((o, i) => [o, B[i]])), M = new Map(), S = new Map(), mats = [], el = src.el.map((o) => to.get(o)), skin = src.el[0].children.find((o) => o.isMesh)?.material, head = to.get(src.head), drop = [];
+    for (const [a, b] of to) { if (!b.isMesh) continue; if (!a.visible) { drop.push(b); continue; } const flesh = b.parent === head || el.includes(b.parent) || a.material === skin; if (b.isSkinnedMesh) { let s = S.get(a.skeleton); if (!s) S.set(a.skeleton, s = new THREE.Skeleton(a.skeleton.bones.map((q) => to.get(q)), a.skeleton.boneInverses.map((q) => q.clone()))); b.skeleton = s; } const key = a.material.uuid + flesh; let m = M.get(key); if (!m) { m = twin(a.material); M.set(key, m); mats.push({ m, flesh, c: m.color.clone() }); } b.material = m; }
+    if (f.gun && to.get(f.gun)) drop.push(to.get(f.gun)); for (const o of drop) o.removeFromParent();
+    const L = (k) => src[k].map((o) => to.get(o)); return { g, rig: { head, arms: L('arms'), el, l: L('l'), kn: L('kn'), body: to.get(src.body) }, mats, S: [...S.values()] };
+  }
+  function bury(f) {
+    if (!f.dead || !f.down || f.rot) return null; const q = copy(f); if (!q) return null; const d = f.down, g = new THREE.Group(); g.rotation.order = 'YXZ'; g.position.copy(f.g.position); g.quaternion.copy(f.g.quaternion); g.add(q.g); scene.add(rigid(g)); d.rig = { g, ...q.rig }; d.hold = 1e9;
+    const stain = new THREE.Mesh(stainG, stainM); stain.visible = false; stain.rotation.y = Math.random() * 6; stain.renderOrder = 2; scene.add(stain);
+    const c = { o: f.o, g, sh: new THREE.Object3D(), suits: {}, ...q.rig, h: f.h, a: 0, m: 0, ph: 0, job: '', c: [1e6, 0, 0], down: d, dead: 1, rot: 0.01, mats: q.mats, S: q.S, stain, body0: q.g, z0: q.g.scale.z, at: -9, thrown: f.thrown };
+    if (life.load?.f === f) life.load.f = c; life.folk.push(c); list.push(c); f.down = null; f.dead = 0; f.hp = undefined; f.thrown = 0; if (list.length > MAX) { const P = player(), far = list.slice(0, -1).filter((o) => life.load?.f !== o), old = far.find((o) => Math.hypot(o.g.position.x - P.x, o.g.position.z - P.z) > 40) || far[0]; if (old) clear(old); }
+    return c;
+  }
+  function clear(c) { const i = list.indexOf(c), j = life.folk.indexOf(c); if (i >= 0) list.splice(i, 1); if (j >= 0) life.folk.splice(j, 1); c.gone = true; c.down = null; c.g.removeFromParent(); c.stain.removeFromParent(); for (const q of c.mats) q.m.dispose(); for (const s of c.S) s.dispose(); }
+  let t = 0, tick = 0, buzz = 0, say = 4;
+  return {
+    list, bury, clear() { while (list.length) clear(list[0]); },
+    update(dt) {
+      t += dt; const P = player();
+      if ((tick -= dt) <= 0) {
+        tick = 0.4;
+
+        for (const f of life.folk.slice()) if (f.dead && !f.rot && f.down && f.down.up < 0 && !f.med && !f.task && life.load?.f !== f && f.down.t > (f.o.gear ? 6 : 95) && f.down.calm > 0.3) { if (!medics && !f.o.gear) continue; if (!bury(f)) continue; if (medics) medics.rest(f); else { f.gone = true; f.g.visible = false; } }
+        for (const c of list) {
+          c.rot += 0.4; for (const q of c.mats) q.m.color.copy(q.c).multiply(mix(q.flesh ? FRESH : CLOTH, c.rot, tint)); c.body0.scale.z = c.z0 * (1 - 0.24 * clamp((c.rot - 110) / 170, 0, 1));
+          const D = c.down, k = clamp((c.rot - 25) / 200, 0, 1), still = D.calm > 0.4 && k > 0; c.stain.visible = still && c.g.visible; if (still) { const x = (D.p[1].x + D.p[3].x + D.p[4].x) / 3, z = (D.p[1].z + D.p[3].z + D.p[4].z) / 3; if (Math.hypot(x - c.stain.position.x, z - c.stain.position.z) > 0.3) c.at = c.rot; const s = Math.min(k, (c.rot - c.at) / 60 + 0.05); c.stain.position.set(x, world.height(x, z, D.p[3].y + 0.3) + 0.014, z); c.stain.scale.setScalar(0.5 + s * 1.5); }
+        }
+      }
+      const near = list.filter((c) => c.rot > 24 && Math.hypot(c.g.position.x - P.x, c.g.position.z - P.z) < 24).sort((a, b) => Math.hypot(a.g.position.x - P.x, a.g.position.z - P.z) - Math.hypot(b.g.position.x - P.x, b.g.position.z - P.z)).slice(0, NB); flies.visible = near.length > 0;
+      if (near.length) {
+        for (let b = 0; b < NB; b++) { const c = near[b], n = c ? Math.min(NF, 2 + (c.rot - 24) / 9) : 0; for (let i = 0; i < NF; i++) { const j = b * NF + i, [a, w, R, h, sit] = seed[j], q = c?.down.p[[0, 1, 3, 2, 4, 8, 0][i % 7]]; if (i >= n || !q) { fp[j * 3 + 1] = -500; continue; } const rest = sit && Math.sin(t * 0.4 + h * 3) > 0.1, u = t * w + a; fp[j * 3] = q.x + (rest ? Math.cos(a) * 0.05 : Math.cos(u) * R + Math.sin(u * 3.7 + h) * 0.09); fp[j * 3 + 1] = q.y + (rest ? 0.1 : 0.2 + R * 0.5 + Math.sin(u * 2.3 + h) * 0.14); fp[j * 3 + 2] = q.z + (rest ? Math.sin(a) * 0.05 : Math.sin(u * 1.3) * R + Math.cos(u * 4.1 + h) * 0.09); } }
+        fg.attributes.position.needsUpdate = true; const c = near[0], d = Math.hypot(c.g.position.x - P.x, c.g.position.z - P.z); if ((buzz -= dt) <= 0 && d < 8) { buzz = 0.5 + Math.random() * 0.6; audio.hit('flies', c.g.position); }
+        if ((say -= dt) <= 0) { say = 2.5; const w = near.find((q) => q.rot > 55), f = w && life.folk.find((e) => !e.gone && !e.down && !e.mood && !e.task && !e.o.safe && !e.o.kid && !e.stand?.y && Math.hypot(e.g.position.x - w.g.position.x, e.g.position.z - w.g.position.z) < 5); if (f) { say = 11; talk.over(f, pick(STINK)); } }
+      }
+    },
+  };
+}
+
+return {makeCorpses};})();
 $m.zoo=(()=>{const THREE=$m.three;
 const {clamp:clamp,rng:rng,merge:merge,paint:paint,smooth:smooth,tileNoise:tileNoise}=$m.util;
 const {skinOf:skinOf,seg:seg,smin:smin}=$m.body;
@@ -6337,9 +6396,12 @@ function makeGuns({ scene, world, G, relief, stair, shops, fx, audio, autos, lif
   }
 
   function wound(f, dmg, dir, head, mine = true) {
-    if (f.sit) { life.granny(f); return; } const p = f.g.position; f.max = f.o.riot ? 130 : f.o.gear ? 90 : 40; if (f.hp === undefined || f.hp <= 0) f.hp = f.max; if (f.down) { if (f.down.up < 0) life.rag.kick(f.down, dir.x * 1.2, 0.5, dir.z * 1.2, 'punch'); return; } f.hp -= dmg * (head ? 2.6 : 1);
+    if (f.sit) { life.granny(f); return; } const p = f.g.position; f.max = f.o.riot ? 100 : f.o.gear ? 64 : 40; if (f.hp === undefined || f.hp <= 0) f.hp = f.max; if (f.down) { if (f.down.up < 0) life.rag.kick(f.down, dir.x * 1.2, 0.5, dir.z * 1.2, 'punch'); if (f.dead || f.o.safe) return; f.hp -= dmg * (head ? 2.6 : 1.4); if (f.hp <= 0) die(f, p, mine); return; } f.hp -= dmg * (head ? 2.6 : 1);
     if (mine && (!f.o.gear || api.calm())) api.crime(f.o.gear ? 'cop' : 'gun', p, f); if (f.hp > 0) { f.stag = 0.28; if (r() < 0.4) life.talk(f, 'hit'); if (!f.o.gear) life.mood(f, 'fear', 9); return; }
-    const k = head ? 3.2 : 2.3; if (!life.knock(f, dir.x * k, dir.z * k, 'punch')) return; life.kill(f); f.fell = 0; f.hp = f.max; if (f.gun) f.gun.visible = false; if (mine) api.down(f);
+    const k = head ? 3.2 : 2.3; if (!life.knock(f, dir.x * k, dir.z * k, 'punch')) return; die(f, p, mine);
+  }
+  function die(f, p, mine) {
+    life.kill(f); if (!f.dead) return; f.fell = 0; f.hp = f.max; if (f.gun) f.gun.visible = false; if (mine) api.down(f);
     setTimeout(() => { if (!f.down) return; const o = pools.next(), q = f.g.position; o.m.position.set(f.down.p?.[0]?.x ?? q.x, world.height(q.x, q.z, q.y + 0.4) + 0.012, f.down.p?.[0]?.z ?? q.z); o.m.quaternion.setFromUnitVectors(Z, V(0, 1, 0)); o.m.rotateZ(r() * 6); o.grow = r.range(0.5, 0.85); o.m.scale.setScalar(0.1); }, 1500);
     if (f.o.gear) drop(p, f.o.riot || r() < 0.35 ? 8 : 7);
   }
@@ -6546,16 +6608,16 @@ function makeLife({ scene, world, G, stair, flat, hero, paths, rides, seats, sta
   function knock(f, vx, vz, how = 'punch') {
     const v = Math.hypot(vx, vz) || 1, p = f.g.position; if (f.o.safe) { if (f.mood) return false; f.bx = p.x - (vz / v) * 1.6; f.bz = p.z + (vx / v) * 1.6; f.back = 1; if (!f.dodge || f.ph - f.dodge > 6) { f.dodge = f.ph; api.talk?.bark(f, 'car'); } if (f.o.pram || f.o.sad || f.o.kind) for (const e of folk) if (e.o.safe && Math.hypot(e.g.position.x - p.x, e.g.position.z - p.z) < 12) { e.bx = 0; e.back = 0; mood(e, 'fear', 7); } return false; }
     if (f.sit) return false; const up = how === 'car' ? 1.2 + Math.min(4.5, v * 0.3) : how === 'boom' ? 4.2 : 1.1 + v * 0.22;
-    if (f.down) { if (f.down.t < 0.25) return false; if (f.down.up < 0) { rag.kick(f.down, vx, up, vz, how); f.down.hold = f.down.t + 2.2; return true; } }
+    if (f.down) { if (f.down.t < 0.25) return false; if (f.down.up < 0) { rag.kick(f.down, vx, up, vz, how); if (!f.dead) f.down.hold = f.down.t + 2.2; return true; } }
     const fresh = !f.down; f.mood = null; f.talking = false; f.g.rotation.order = 'YXZ'; f.down = rag.begin({ g: f.g, head: f.head, arms: f.arms, el: f.el, l: f.l, kn: f.kn }, vx, up, vz, how); f.down.hold = 2.4 + Math.min(4, v * 0.28); f.hits = (f.hits || 0) + 1; if (how === 'boom' ? v > 3.2 : how === 'car' ? v > 7.5 : f.hits % 4 === 0) kill(f); f.c[0] = 1e6; f.c[2] = 0;
     if (fresh && f.o.kind === 'gop') for (const e of folk) if (e !== f && e.o.kind === 'gop' && Math.hypot(e.g.position.x - p.x, e.g.position.z - p.z) < 14) mood(e, 'mad', 15);
     if (fresh) { setTimeout(() => api.talk?.bark(f, how === 'boom' ? 'boom' : how === 'car' ? 'car' : 'hit'), 700); crowd(p.x, p.z, p.y, 'see', 11, f); } return true;
   }
-  const kill = (f) => { if (!f.down || f.o.safe) return; f.dead = 1; life.kill1?.(f); f.down.hold = Math.max(f.down.hold, 150); };
+  const kill = (f) => { if (!f.down || f.o.safe) return; f.dead = 1; life.kill1?.(f); f.down.hold = 1e9; };
   function fallen(f, dt) {
     const d = f.down; if (life.load?.f === f) { if (life.ride || api.flop()) { life.toss(1); } else { const y = api.yaw(), fx = -Math.sin(y), fz = -Math.cos(y), P = api.p, A = (u, w, h) => new THREE.Vector3(P.x + fx * u - fz * w, P.y + h, P.z + fz * u + fx * w); d.up = -1; d.pin = api.first() ? [[3, A(0.62, 0.2, 0.92)], [4, A(0.72, 0.2, 1.06)], [1, A(0.6, -0.28, 1.0)], [2, A(0.72, -0.28, 1.12)]] : [[3, A(0.2, 0.32, 1.47)], [4, A(0.2, 0.08, 1.47)], [1, A(-0.2, 0.36, 1.33)], [2, A(-0.2, 0.02, 1.33)]]; } }
-    if (f.thrown > 0) { f.thrown -= dt; for (const o of folk) { if (o === f || o.gone || o.down || o.o.kid) continue; const p = o.g.position, h = d.p[3], g = d.p[0]; if (Math.min(Math.hypot(h.x - p.x, h.z - p.z), Math.hypot(g.x - p.x, g.z - p.z)) < 0.55 && h.y - p.y > -0.2 && h.y - p.y < 1.9 && d.v > 1.5) { knock(o, (p.x - h.x) * 5, (p.z - h.z) * 5); autos.api.sound('punch', p); } } } f.g.visible = Math.hypot(api.cam.x - f.g.position.x, api.cam.z - f.g.position.z) < FAR; rag.step(d, dt); if (d.hit > 2.2 && d.t - (d.snd || -1) > 0.22) { d.snd = d.t; autos.api.sound('fall', f.g.position); }
-    if (d.up < 0) { if ((d.calm > 0.35 && d.t > d.hold) || d.t > d.hold + 5) rag.rise(d); return; } if (!d.done) return;
+    if (f.thrown > 0) { f.thrown -= dt; for (const o of folk) { if (o === f || o.gone || o.down || o.o.kid) continue; const p = o.g.position, h = d.p[3], g = d.p[0]; if (Math.min(Math.hypot(h.x - p.x, h.z - p.z), Math.hypot(g.x - p.x, g.z - p.z)) < 0.55 && h.y - p.y > -0.2 && h.y - p.y < 1.9 && d.v > 1.5) { knock(o, (p.x - h.x) * 5, (p.z - h.z) * 5); autos.api.sound('punch', p); } } } f.g.visible = Math.hypot(api.cam.x - f.g.position.x, api.cam.z - f.g.position.z) < FAR; if (f.dead && d.calm > 1.2 && !d.pin) { d.t += dt; d.hit = 0; return; } rag.step(d, dt); if (d.hit > 2.2 && d.t - (d.snd || -1) > 0.22) { d.snd = d.t; autos.api.sound('fall', f.g.position); }
+    if (d.up < 0) { if (f.dead) return; if ((d.calm > 0.35 && d.t > d.hold) || d.t > d.hold + 5) rag.rise(d); return; } if (!d.done) return;
     f.a = d.yaw; f.down = null; f.g.rotation.set(0, f.a, 0); for (const o of [...f.l, ...f.arms, ...f.kn, ...f.el, f.head]) o.rotation.set(0, 0, 0); f.hx = f.hy = 0; f.m = 0; rejoin(f); f.dead = 0; if (f.task) { f.back = 0; return; } if (f.stand?.y) return; if (f.meek) { f.meek = 0; return; } mood(f, tough(f) ? 'mad' : 'fear', tough(f) ? 14 : 7); if (f.mood?.k === 'mad') api.talk?.bark(f, 'swear');
   }
   const gait = (f, A, run) => { f.body?.rotation.set(0.04 + 0.05 * run, Math.sin(f.ph) * 0.1 * f.m, 0); for (const i of [0, 1]) { const s = i ? 1 : -1, q = f.ph + (i ? 0 : Math.PI); f.l[i].rotation.set(-Math.sin(q) * A - run * 0.12, 0, 0); f.kn[i].rotation.set(Math.max(0, Math.sin(q - 1.9) * 0.5 + 0.42) * (0.8 + run * 0.75) * Math.min(1, A * 2.4), 0, 0); f.arms[i].rotation.set(Math.sin(q) * A * 0.8, 0, s * 0.08); f.el[i].rotation.set(-0.25 - run * 1.1, 0, 0); } };
@@ -6585,7 +6647,7 @@ function makeLife({ scene, world, G, stair, flat, hero, paths, rides, seats, sta
   const life = { suit, talk: (f, k) => api.talk?.bark(f, k), granny(f) { api.talk?.close(); const dx = api.p.x - f.g.position.x, dz = api.p.z - f.g.position.z, d = Math.hypot(dx, dz) || 1; api.talk?.bark(f, 'hit'); autos.api.sound('punch', f.g.position); api.floor((dx / d) * 5, (dz / d) * 5, 'бабка приложила сумкой'); },
 
     toss(k = 9) { const L = life.load; if (!L) return; const d = api.dir(); life.load = null; L.toss(d, k); autos.api.sound('swing', api.p); },
-    haul(f) { life.load = { f, toss(d, k) { if (!f.down) return; rag.toss(f.down, new THREE.Vector3(d.x * k * 0.8, d.y * k * 0.8 + 1.8, d.z * k * 0.8)); f.down.hold = f.down.t + 2.6; f.thrown = 1.3; if (f.dead) f.down.hold = f.down.t + 150; } }; api.say?.('клик: швырнуть, E: положить'); },
+    haul(f) { life.load = { f, toss(d, k) { if (!f.down) return; rag.toss(f.down, new THREE.Vector3(d.x * k * 0.8, d.y * k * 0.8 + 1.8, d.z * k * 0.8)); f.down.hold = f.down.t + 2.6; f.thrown = 1.3; if (f.dead) f.down.hold = 1e9; } }; api.say?.('клик: швырнуть, E: положить'); },
     knock, crowd, mood, rag, kill, march, gait,
     ride: null, seat: 0, follow() { const o = life.ride; if (!o || !life.seat) return; const d = o.a - ridA; ridA = o.a; api.turn(Math.atan2(Math.sin(d), Math.cos(d))); api.p.copy(o.pos); }, lift, veh, folk, sitters, spots, vehAt: (i) => (i < 0 ? null : veh[i] || autos.cars[i - veh.length] || boards[i - veh.length - autos.cars.length] || null), rideNo: () => (!life.ride ? -1 : life.ride.car ? veh.length + life.ride.id + (life.seat || 0) * 100 : life.ride.drive ? veh.length + autos.cars.length + boards.indexOf(life.ride) : veh.indexOf(life.ride)),
     get locked() { return lift.on; }, kindOf, crew: null, load: null, busy: () => false,
@@ -6876,6 +6938,7 @@ function makeAudio(carPos) {
       else if (kind === 'tick') ping(1500, 0.07, 0.04, 0, 'triangle');
       else if (kind === 'shutter') { nz(3200, 1.2, 'bandpass', 0.7, 0.03); nz(2100, 1.2, 'bandpass', 0.6, 0.045, 0.07); }
       else if (kind === 'radio') { nz(1900, 1.6, 'bandpass', 0.5, 0.35); ping(1240, 0.12, 0.12, 0.05, 'square'); ping(930, 0.12, 0.14, 0.2, 'square'); }
+      else if (kind === 'flies') { for (let i = 0; i < 3; i++) ping(165 + Math.random() * 90, 0.022, 0.5 + Math.random() * 0.5, Math.random() * 0.4, 'sawtooth'); }
       else if (kind === 'fall') { nz(210, 0.6, 'lowpass', 1.1, 0.14); nz(900, 0.7, 'bandpass', 0.22, 0.1); }
       else if (kind === 'take') { ping(880, 0.14, 0.1); ping(1320, 0.14, 0.22, 0.08); }
       else if (kind === 'creak') { for (let i = 0; i < 7; i++) ping(310 + i * 34 + Math.random() * 40, 0.06, 0.09, i * 0.06, 'sawtooth'); nz(700, 1.4, 'bandpass', 0.18, 0.4); }
@@ -7950,6 +8013,7 @@ const {makeHands:makeHands}=$m.hands;
 const {makeGuns:makeGuns}=$m.guns;
 const {makeLaw:makeLaw}=$m.law;
 const {makeMedics:makeMedics}=$m.medic;
+const {makeCorpses:makeCorpses}=$m.corpse;
 const {makeNav:makeNav}=$m.nav;
 const {buildFlat:buildFlat}=$m.flat;
 const {makeLife:makeLife}=$m.life;
@@ -7976,6 +8040,10 @@ const weak = touch && (() => { let died = 0; try { died = +(localStorage.getItem
   return u === '1' || set === 'lite' || (u !== '0' && set !== 'full' && (died > 0 || old || (navigator.deviceMemory || 8) <= 4)); })();
 
 let booting = true; for (const k of ['keydown', 'mousedown', 'click', 'wheel', 'pointerdown', 'touchstart', 'touchend']) addEventListener(k, (e) => { if (booting) e.stopImmediatePropagation(); }, true);
+
+{ const trip = (e) => { if (!booting) return; const w = $('go').textContent, m = String(e.reason?.message || e.message || e.reason || 'ошибка').slice(0, 140); console.error(e.reason || e.error || e); setTimeout(() => {
+  if (!booting || $('go').textContent !== w) return; let once = true; try { once = !sessionStorage.getItem('rayon.heal') && !!localStorage.getItem('rayon.cfg'); if (once) { sessionStorage.setItem('rayon.heal', 1); localStorage.removeItem('rayon.cfg'); } } catch { once = false; }
+  if (once) { $('go').textContent = 'настройки графики сбились, запускаю с обычными'; setTimeout(() => location.reload(), 1200); } else $('go').textContent = 'не загрузилось: ' + m; }, 6000); }; addEventListener('error', trip); addEventListener('unhandledrejection', trip); }
 const breath = (n, ms = 90) => { $('go').textContent = `собираю двор: ${n}%`; return !touch && document.hidden ? null : new Promise((q) => setTimeout(q, weak ? ms * 2.5 : touch ? ms : 0)); };
 { let k = 'winter'; try { k = localStorage.getItem('rayon.season') || k; } catch {  } const u = new URLSearchParams(location.search).get('season'); if (SEASONS[u]) k = u; if (SEASONS[k]) S.set(k); }
 const D = globalThis.DISTRICT || await (await fetch('./data/district.json')).json();
@@ -8226,6 +8294,7 @@ const warm = async (a, b) => {
 };
 await warm(60, 69); mirror();
 await breath(70);
+const lods = []; let lodN = 0;
 let shake = 0; Object.assign(autos.api, { mine: () => (life?.ride?.car && !life.seat ? life.ride : null), sound: (k, at, v) => audio.hit(k, at, v), shake: (k) => { shake = Math.max(shake, k); }, shadows: () => { for (const o of lods) o.visible = o.userData.lod[0] === 0 && (S.leaf.value > 0 ? !o.userData.bare : !o.userData.leaf); lodN = 1; R.shadowMap.needsUpdate = true; } });
 R.shadowMap.autoUpdate = false; R.shadowMap.needsUpdate = true;
 
@@ -8449,7 +8518,7 @@ const aimP = new THREE.Vector3(), aimDir = (v, eye) => { v.set(-Math.sin(yaw) * 
 const nav = makeNav({ D, city, homes: new Set(), places: [{ x: mainAt.o.x, z: mainAt.o.z, kind: 'home' }, ...(shops.portals[0] ? [{ x: shops.portals[0].a[0], z: shops.portals[0].a[2], kind: 'shop' }] : []), { x: SPOT.x, z: SPOT.z, kind: 'skate' }] }), fade = $('fade'), war = $('war'), warS = war.querySelector('p'), warB = war.querySelector('div');
 law = makeLaw({ autos, life, world, nav, talk, audio, say, api: { p, mode: () => (boss.on ? cfg.cops : Math.max(1, cfg.cops)), live: () => playing && !fly, hidden: () => life.locked || pack.hidden(p) || !!flat?.inside(p.x, p.z, p.y), lying: () => flop > 0, dummy: new THREE.Vector3(), floor: (dx, dz, t) => { knocked(3.6, dx, dz); say(t); }, news: (k) => { const t = { wanted: 'тебя ищут мусора', riot: 'вызвали подкрепление' }[k]; if (t) say(t); },
   busted: () => { fade.textContent = 'приняли'; fade.classList.add('on'); setTimeout(() => { home(); guns.clear(); say('отпустили под подписку'); fade.classList.remove('on'); }, 1500); } } });
-const medics = makeMedics({ scene, autos, life, world, nav, talk, say, api: { p, dummy: new THREE.Vector3(), quiet: () => !law.stars && law.state === 'post' } }); life.busy = (f) => !!medics?.job && medics.job.f === f && medics.state === 'work'; if (medics) nav.medic = () => (medics.state === 'idle' ? null : medCar.pos);
+const medics = makeMedics({ scene, autos, life, world, nav, talk, say, api: { p, dummy: new THREE.Vector3(), quiet: () => !law.stars && law.state === 'post' } }); life.busy = (f) => !!medics?.job && medics.job.f === f && medics.state === 'work'; const corpses = makeCorpses({ scene, world, life, medics, talk, audio, player: () => p, lite: touch }); life.bury = corpses.bury; if (medics) nav.medic = () => (medics.state === 'idle' ? null : medCar.pos);
 
 const gripV = new THREE.Vector3(), grip = () => gripV.set(p.x - Math.sin(yaw) * 0.55 + Math.cos(yaw) * 0.12, eyeY + (third ? 1.12 : 1.22), p.z - Math.cos(yaw) * 0.55 - Math.sin(yaw) * 0.12);
 zoo = makeZoo({ scene, world, nav, audio, talk, fx, say, life, api: { pet: (o) => { if (o.fur === 'ginger' && talk.bag.q.vas === 1) { talk.bag.q.vas = 2; talk.save(); say('это Васька! расскажи бабе Люде'); } }, p, cam: cam.position, home: PLAYER.start, yaw: () => yaw, speed: () => speed, grip, crime: (...a) => law.crime(...a), bite: (dx, dz) => { if (flop > 0 || fly || !playing) return; health -= 9; hpT = 5; shake = Math.max(shake, 0.6); red(0.4); audio.hit('stab', p); if (health <= 0) { health = 45; knocked(4, dx * 3, dz * 3); say('загрызли собаки'); } } } });
@@ -8519,8 +8588,8 @@ const giveUp = () => { if (!playing || !boss.on) return; jobs.peace(); if (law.p
 const toEdit = (back) => { if (editor.on) return; if (life.ride || life.locked || flop > 0) { say(life.ride ? 'сначала слезь' : 'сейчас не до шмоток'); return; } edBack = back; if (playing) { pause(); if (document.pointerLockElement) document.exitPointerLock(); } keys.clear(); editor.open(); };
 $('toEdit').onclick = () => toEdit(false);
 
-const lods = []; scene.updateMatrixWorld(true); scene.traverse((o) => { if (o.userData.lod) lods.push(o); if (o.isInstancedMesh && !o.userData.live && o.instanceMatrix.usage === THREE.StaticDrawUsage) o.matrixAutoUpdate = false; });
-let lodN = 0; const treeV = new THREE.Vector3();
+scene.updateMatrixWorld(true); scene.traverse((o) => { if (o.userData.lod) lods.push(o); if (o.isInstancedMesh && !o.userData.live && o.instanceMatrix.usage === THREE.StaticDrawUsage) o.matrixAutoUpdate = false; });
+const treeV = new THREE.Vector3();
 const lodUpdate = () => { for (const o of lods) { const b = o.boundingSphere, d = Math.hypot(b.center.x - cam.position.x, b.center.z - cam.position.z) - b.radius; const far = o.userData.lod[0]; o.visible = (S.leaf.value > 0 ? !o.userData.bare : !o.userData.leaf) && d < o.userData.lod[1] * (o.userData.lod[1] > 100 ? (cfg.auto ? LK[tier] : cfg.draw / 100) : 1) && (far === 0 || d >= far); } };
 
 const GEAR = [0, 5, 10, 16, 23, 40], engine = (o) => { if (!o || o.kind === 'bike' || o.drive) return null; const v = Math.abs(o.v); if (!o.car) return { f: 38 + v * 8.5, c: 420 + v * 60, g: 0.07 + v * 0.004 }; let g = 0; while (g < 4 && v > GEAR[g + 1]) g++; const k = (v - GEAR[g] * 0.7) / (GEAR[g + 1] - GEAR[g] * 0.7); return { f: 30 + k * 46 + g * 3, c: 230 + k * 300, g: 0.13 }; };
@@ -8528,7 +8597,7 @@ let flashK = 0, t = 0, last = 0, ready = false, slow = 0.016, heavy = 0, frames 
 function frame(dt) {
   t += dt; move(dt);
   const ins = !fly && life.inside(p.x, p.z, p.y), ride = life.ride;
-  shops.update(fly ? { x: p.x, y: -99, z: p.z } : p); life.update(dt, t, playing, fly); law.update(dt, t); medics?.update(dt); guns.update(dt, p, cam.position); armT -= dt; autos.update(dt, cam.position); fx.update(dt); loose.update(dt, p, speed, cam.position); boom.update(dt, cam.position, scene.fog, S.q.win ? 1 : 1.15);
+  shops.update(fly ? { x: p.x, y: -99, z: p.z } : p); life.update(dt, t, playing, fly); law.update(dt, t); medics?.update(dt); corpses.update(dt); guns.update(dt, p, cam.position); armT -= dt; autos.update(dt, cam.position); fx.update(dt); loose.update(dt, p, speed, cam.position); boom.update(dt, cam.position, scene.fog, S.q.win ? 1 : 1.15);
   { const o = blackCar; autos.W(o, o.S.r - 0.16, o.wreck ? -40 : 0.27, -0.5, ex); fwd.set(Math.sin(o.a), 0, Math.cos(o.a)); steams[0].uniforms.uD.value.copy(fwd).multiplyScalar(-1.15); audio.motorAt(o.pos.x, o.wreck ? -900 : o.pos.y + 0.6, o.pos.z); }
   if (!fly && !air && !ride && speed > 0.4) { bob += dt * (speed > 3.6 ? 9.6 : 3.2 + speed * 1.55); stepAcc += speed * dt; const L = speed > 3.6 ? 1.25 : 0.78; if (stepAcc > L) { stepAcc = 0; audio.step(speed > 3.6, ins || G.roadAt(p.x, p.z) > 0.6); } }
   net.update(dt, t, cam.position, dir); if (life.seat && life.ride) { life.follow(); eyeY = p.y; }
@@ -8604,7 +8673,7 @@ ready = true; booting = false; if (touch) setTimeout(() => { try { localStorage.
 requestAnimationFrame(loop);
 
 cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lower(); say('видеокарта не тянет, перезагружаю полегче'); let n = 0; try { n = +(sessionStorage.getItem('rayon.lost') || 0); sessionStorage.setItem('rayon.lost', n + 1); } catch {  } if (n < 3) setTimeout(() => location.reload(), 1600); });
-window.district = { hub, wheel, jobs, crew, zoo, birds, medics, cfg, lookCfg, menu, boss, giveUp, setSeason, sun, pack, skate, tunes, city, mapOn, mapOff, law, nav, guns, shot, get hp() { return health; }, set hp(v) { health = v; }, air0, editor, chars, toEdit, audio, lower, get tier() { return tier; }, loose, boom, relief, turnTo: (a) => { yaw = a; }, talk, yard, swear, hurt, pose, frame, R, scene, cam, world, p, G, mainAt, carP, keys, trees, life, stair, autos, fx, hands, knocked, season, S, home, enter, view, net, get hero() { return hero; }, set: (o) => { if ('third' in o) third = o.third; if ('fly' in o) fly = o.fly; }, state: () => ({ x: p.x, y: p.y, z: p.z, yaw, pitch, third, fly, speed, pr, fps: 1 / slow }) };
+window.district = { corpses, hub, wheel, jobs, crew, zoo, birds, medics, cfg, lookCfg, menu, boss, giveUp, setSeason, sun, pack, skate, tunes, city, mapOn, mapOff, law, nav, guns, shot, get hp() { return health; }, set hp(v) { health = v; }, air0, editor, chars, toEdit, audio, lower, get tier() { return tier; }, loose, boom, relief, turnTo: (a) => { yaw = a; }, talk, yard, swear, hurt, pose, frame, R, scene, cam, world, p, G, mainAt, carP, keys, trees, life, stair, autos, fx, hands, knocked, season, S, home, enter, view, net, get hero() { return hero; }, set: (o) => { if ('third' in o) third = o.third; if ('fly' in o) fly = o.fly; }, state: () => ({ x: p.x, y: p.y, z: p.z, yaw, pitch, third, fly, speed, pr, fps: 1 / slow }) };
 
 })();
 </script>
