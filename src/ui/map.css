@@ -1,0 +1,126 @@
+#map {
+  position: fixed;
+  inset: 0;
+  z-index: 6;
+  display: none;
+  background: #141a17;
+}
+#map.on {
+  display: block;
+}
+#map canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: crosshair;
+}
+#map p {
+  position: absolute;
+  left: 50%;
+  bottom: calc(18px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 8px 14px;
+  border-radius: 4px;
+  background: rgba(10,11,12,.82);
+  font-size: 14px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+#map button {
+  position: absolute;
+  right: calc(18px + env(safe-area-inset-right));
+  top: calc(18px + env(safe-area-inset-top));
+  min-height: 44px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 4px;
+  background: #f4f4ef;
+  color: #111;
+  font: inherit;
+  cursor: pointer;
+}
+.touch #radar {
+  pointer-events: auto;
+}
+#radar {
+  position: fixed;
+  left: clamp(20px, 3vw, 40px);
+  top: auto;
+  bottom: 26px;
+  width: 168px;
+  height: 168px;
+  z-index: 1;
+  pointer-events: none;
+}
+#start:not(.off) ~ #radar,
+.edit #radar {
+  display: none;
+}
+#street {
+  position: fixed;
+  left: calc(clamp(20px, 3vw, 40px) + 182px);
+  bottom: 34px;
+  z-index: 1;
+  font-size: 15px;
+  font-weight: 600;
+  color: #f4f4ef;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+  pointer-events: none;
+}
+.touch #street {
+  left: 50%;
+  bottom: auto;
+  top: calc(var(--st) + 108px);
+  width: 160px;
+  margin-left: -80px;
+  text-align: center;
+  font-size: 12px;
+}
+#start:not(.off) ~ #street,
+.edit #street {
+  display: none;
+}
+.touch #radar {
+  left: 50%;
+  margin-left: -48px;
+  top: calc(var(--st) + 8px);
+  bottom: auto;
+  width: 96px;
+  height: 96px;
+}
+.touch #war {
+  right: calc(var(--sr) + 150px);
+  top: calc(var(--st) + 14px);
+}
+.touch #war p {
+  font-size: 18px;
+}
+.touch #war div {
+  width: 104px;
+}
+@media (orientation: portrait) {
+  html:not(.turn) .touch #war {
+    right: calc(var(--sr) + 26px);
+    top: calc(var(--st) + 122px);
+  }
+}
+#fade {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  background: #050505;
+  color: #e8eaea;
+  font-size: 44px;
+  font-weight: 800;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .45s;
+}
+#fade.on {
+  opacity: 1;
+}

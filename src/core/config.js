@@ -287,7 +287,7 @@ export const PLAYER = {
   run: 5.8,
   jump: 4.4,
   radius: 0.32,
-  fov: 66,
+  fov: 59,
   start: [15.2, -32.0],
   look: [2.5, -27],
   bounds: 290,

@@ -2,7 +2,9 @@ import * as THREE from 'three';
 
 // Дальним людям столько треугольников не нужно. Вершины остаются общими, меняется только список треугольников:
 // всё, что попало в одну клетку сетки, сливается в одну точку, а схлопнувшиеся треугольники выбрасываются.
-const done = new WeakMap(), queue = [];
+// Клоны Three.js делят геометрию, а userData копируется через JSON.
+// Обе стороны пары держим в WeakMap, чтобы восстановить модель и у клона.
+const done = new WeakMap(), original = new WeakMap(), queue = new Set();
 const CELL = 0.034;
 
 function coarse(geo) {
@@ -33,24 +35,30 @@ function coarse(geo) {
 export function detail(group, far) {
   let ready = true;
   group.traverse((m) => {
-    if (!m.isMesh || m.isInstancedMesh || m.geometry.groups.length || m.geometry.morphAttributes.position) return;
-    const fine = m.userData.fine || m.geometry;
+    if (
+      !m.isMesh || m.userData.portrait || m.isInstancedMesh || m.geometry.groups.length ||
+      m.geometry.morphAttributes.position
+    ) return;
+    const fine = original.get(m.geometry) || m.geometry;
     if (!far) {
       m.geometry = fine;
       return;
     }
     if (fine.attributes.position.count < 900) return;
-    m.userData.fine = fine;
     const g = done.get(fine);
     if (g) m.geometry = g;
     else {
       ready = false;
-      if (!queue.includes(fine)) queue.push(fine);
+      queue.add(fine);
     }
   });
   return ready;
 }
 export function lodStep() {
-  const g = queue.shift();
-  if (g && !done.has(g)) done.set(g, coarse(g));
+  if (!queue.size) return;
+  const g = queue.values().next().value;
+  queue.delete(g);
+  const simplified = coarse(g);
+  done.set(g, simplified);
+  if (simplified !== g) original.set(simplified, g);
 }

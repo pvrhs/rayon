@@ -1,3 +1,4 @@
+import { bounds, nearby } from './collision.js';
 import * as THREE from 'three';
 import { box, canvas, halve, merge, tex } from '../core/utils.js';
 
@@ -134,7 +135,7 @@ function chains(pieces) {
   for (const q of [...pieces].sort((a, b) => length(b.p) - length(a.p))) {
     if (!free.delete(q)) continue;
     const p = grow(grow([...q.p], q.rank).reverse(), q.rank);
-    out.push({ p, w: q.w, rank: q.rank, big: q.rank === 2, len: length(p) });
+    out.push({ p, box: bounds(p), w: q.w, rank: q.rank, big: q.rank === 2, len: length(p) });
   }
   return out;
 }
@@ -157,13 +158,20 @@ export function nameStreets({ D, city, home }) {
   for (const s of all) {
     // вторая половина дороги с разделителем идёт рядом: имя у неё то же. А одна и та же дорога бывает и в карте двора, и в карте города
     const marks = [0.1, 0.3, 0.5, 0.7, 0.9].map((k) => s.p[Math.floor(k * (s.p.length - 1))]);
-    s.twin = list.find((t) =>
-      marks.filter((m) => project(t.p, ...m)[0] < (t.rank === s.rank && s.rank ? 32 : 7)).length > 3
-    );
+    // Достаточно четырёх совпадений из пяти. После двух промахов улицы точно разные.
+    s.twin = list.find((t) => {
+      const reach = t.rank === s.rank && s.rank ? 32 : 7;
+      let misses = 0;
+      for (const [x, z] of marks) {
+        if (nearby(t.box, x, z, reach) && project(t.p, x, z)[0] < reach) continue;
+        if (++misses === 2) return false;
+      }
+      return true;
+    });
     if (s.twin || (s.len > [190, 110, 110][s.rank] && own.push(s) < MAX_NAMES)) list.push(s);
   }
-  const far = (s) => project(s.p, ...home)[0];
-  own.sort((a, b) => far(a) - far(b));
+  for (const street of own) street.distance = project(street.p, ...home)[0];
+  own.sort((a, b) => a.distance - b.distance);
   // первые два имени за своими: дворовая дорога и большая улица у остановки
   const first = [own.find((s) => s.rank === 1), own.find((s) => s.big)].filter(Boolean), used = { street: 0, lane: 0 };
   [...first, ...own.filter((s) => !first.includes(s))].forEach((s, id) => {
@@ -186,6 +194,7 @@ export function nameStreets({ D, city, home }) {
     at(x, z, max = 45) {
       let best = null, d = max;
       for (const s of list) {
+        if (!nearby(s.box, x, z, d + s.w / 2)) continue;
         const q = project(s.p, x, z)[0] - s.w / 2;
         if (q < d) {
           d = q;
@@ -285,10 +294,11 @@ export function buildStreetSigns({ scene, D, city, streets, world, height, insid
 
   // перекрёстки: конец или излом одной улицы лежит на другой
   const own = streets.list;
+  const roads = D.roads.map((r) => ({ p: r.p, box: bounds(r.p), width: r.k === 'service' ? 3.4 : 1.2 }));
   for (const a of own) {
     for (const [x, z] of a.p) {
       for (const b of own) {
-        if (a.id === b.id) continue;
+        if (a.id === b.id || !nearby(b.box, x, z, 7)) continue;
         const [d, , , dirB] = project(b.p, x, z);
         if (d > 7 || posts.some((q) => dist(q, [x, z]) < (near(x, z) ? 38 : 70))) continue;
         const dirA = project(a.p, x + 0.01, z)[3];
@@ -298,8 +308,10 @@ export function buildStreetSigns({ scene, D, city, streets, world, height, insid
           const sa = k & 1 ? 1 : -1, sb = k & 2 ? 1 : -1, r = k & 4 ? 4 : 1.6;
           const X = x + (-Math.sin(dirA) * sa) * (a.w / 2 + r) + (-Math.sin(dirB) * sb) * (b.w / 2 + r),
             Z = z + Math.cos(dirA) * sa * (a.w / 2 + r) + Math.cos(dirB) * sb * (b.w / 2 + r);
-          const clear = own.every((s) => project(s.p, X, Z)[0] > s.w / 2 + 0.7) &&
-            D.roads.every((q) => dist(q.p[0], [X, Z]) > 900 || project(q.p, X, Z)[0] > (q.k === 'service' ? 3.4 : 1.2));
+          const clear = own.every((s) => !nearby(s.box, X, Z, s.w / 2 + .7) || project(s.p, X, Z)[0] > s.w / 2 + .7) &&
+            roads.every((q) =>
+              !nearby(q.box, X, Z, q.width) || dist(q.p[0], [X, Z]) > 900 || project(q.p, X, Z)[0] > q.width
+            );
           if (clear && !blocked(X, Z) && (near(X, Z) || city.roadAt(X, Z) < 0.4)) spot = [X, Z];
         }
         if (!spot) continue;

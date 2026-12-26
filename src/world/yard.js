@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { box, canvas, merge, paint, rng, rod, tex } from '../core/utils.js';
 import { EXTRA } from '../core/config.js';
+import { S } from '../core/seasons.js';
 
 // То, что стоит во дворе на самом деле: сверено по панораме 2026 года, нарисовано заново от руки.
 const RED = '#b23a22', ORG = '#d8622a', BLU = '#2c4f9a', YEL = '#d9b32e', GRN = '#3f7a4a';
@@ -304,25 +305,56 @@ export function buildReal({ scene, M, world, G, touch }) {
     );
   }
 
-  // бетонный цветочник: зовут у подъездов
+  // Вазоны у подъездов. Сухие стебли остаются зимой, листву объединяем для всех вазонов.
+  const green = [];
   const pot = (x, z, a) => {
-    put(C, [box(0.62, 0.36, 0.42, 0, 0.18, 0, '#a59c92'), box(0.54, 0.03, 0.34, 0, 0.37, 0, '#33291f')], x, z, a);
-    const P = [];
-    for (let i = 0; i < 16; i++) {
-      const q = r() * 6.28, h = r.range(0.2, 0.42), d = r.range(0.05, 0.24);
-      P.push(
-        rod(
-          [0, 0.36, 0],
-          [Math.cos(q) * d * 1.2, 0.36 + h, Math.sin(q) * d],
-          0.016,
-          r.pick(['#4f7a3c', '#5f8a48', '#45683a']),
-          0.03,
-          4,
-        ),
+    const rim = '#a59c92',
+      body = [box(0.62, 0.32, 0.42, 0, 0.16, 0, rim), box(0.54, 0.02, 0.34, 0, 0.326, 0, '#33291f')];
+    for (const sign of [-1, 1]) {
+      body.push(
+        box(0.62, 0.065, 0.04, 0, 0.3525, sign * 0.19, rim),
+        box(0.04, 0.065, 0.34, sign * 0.29, 0.3525, 0, rim),
       );
     }
-    put(L, P, x, z, a);
+    put(L, body, x, z, a);
+    const dry = [], leaves = [];
+    for (let i = 0; i < 16; i++) {
+      const q = r() * 6.28, h = r.range(0.2, 0.42), d = r.range(0.05, 0.24);
+      const tint = r.pick(['#4d6e33', '#789448', '#48592e']), c = Math.cos(q), s = Math.sin(q);
+      const base = [c * d * 0.48, 0.33, s * d * 0.37], mid = [c * d * 0.69, 0.33 + h * 0.41, s * d * 0.62];
+      const end = [c * d + s * 0.033, 0.33 + h * 0.74, s * d - c * 0.036];
+      dry.push(rod(base, mid, 0.005, '#735133', 0.0036, 3), rod(mid, end, 0.0036, '#946c42', 0.0014, 3));
+      if (i % 3 === 0) {
+        dry.push(rod(mid, [c * d - s * 0.067, 0.33 + h * 0.61, s * d + c * 0.042], 0.003, '#826749', 0.0016, 3));
+      }
+      const g = new THREE.PlaneGeometry(1, 1, 1, 4), p = g.attributes.position;
+      for (let j = 0; j < p.count; j++) {
+        const t = p.getY(j) + 0.5, edge = p.getX(j) * (0.007 + 0.066 * Math.sin(t * Math.PI));
+        const l = d * t * 1.14;
+        p.setXYZ(
+          j,
+          base[0] + c * l - s * edge,
+          base[1] + h * (1.45 * t - 0.66 * t ** 3) + edge * 0.3,
+          base[2] + s * l + c * edge,
+        );
+      }
+      g.computeVertexNormals();
+      leaves.push(paint(g, tint));
+    }
+    put(C, dry, x, z, a);
+    put(green, leaves, x, z, a);
     world.circle(x, z, 0.26);
+  };
+  const potLeaves = () => {
+    if (!green.length) return;
+    const m = new THREE.MeshStandardMaterial({ roughness: 0.88, vertexColors: true, side: THREE.DoubleSide });
+    const leaves = new THREE.Mesh(merge(green), m);
+    leaves.castShadow = leaves.receiveShadow = true;
+    scene.add(leaves);
+    S.on((q) => {
+      leaves.visible = !q.win;
+      m.color.set(q.fall ? '#ffae62' : '#ffffff');
+    });
   };
   for (const [A, m] of [[L, M.prop], [C, M.bare]]) {
     A.flushTo = () => {
@@ -470,6 +502,7 @@ export function buildReal({ scene, M, world, G, touch }) {
     done: () => {
       L.flushTo();
       C.flushTo();
+      potLeaves();
     },
   };
 }

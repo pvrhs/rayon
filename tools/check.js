@@ -1,9 +1,7 @@
 // deno task check: ошибки в коде, оформление и свежесть index.html
 import { bundle } from './bundle.js';
-import { ensureImages } from './images.js';
 
 const ROOT = new URL('../', import.meta.url).pathname;
-await ensureImages();
 let bad = 0;
 const step = (name, ok, note = '') => {
   console.log(`${ok ? 'ок    ' : 'ПЛОХО '} ${name}${ok || !note ? '' : '\n' + note}`);
@@ -27,7 +25,7 @@ const errors = JSON.parse(report.slice(report.indexOf('{'), report.lastIndexOf('
 step('ошибки в коде', !errors.length, errors.join('\n'));
 step('оформление (поправить: deno task fmt)', ...await deno('fmt', '--check', '--quiet'));
 try {
-  const html = await bundle(),
+  const { offline: html } = await bundle(),
     live = await Deno.readTextFile(new URL('../index.html', import.meta.url)).catch(() => '');
   step('сборка', true);
   step('index.html собран из этого кода', html === live, 'код новее, чем index.html: запусти deno task build');

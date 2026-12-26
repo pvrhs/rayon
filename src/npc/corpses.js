@@ -97,7 +97,7 @@ export function makeCorpses({ scene, world, life, medics, talk, audio, player, l
         drop.push(b);
         continue;
       }
-      const flesh = b.parent === head || el.includes(b.parent) || a.material === skin;
+      const flesh = a.userData.portrait || b.parent === head || el.includes(b.parent) || a.material === skin;
       if (b.isSkinnedMesh) {
         let s = S.get(a.skeleton);
         if (!s) {

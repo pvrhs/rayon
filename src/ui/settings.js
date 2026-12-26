@@ -10,7 +10,7 @@ const DEF = {
   draw: 100,
   grass: 1,
   shadow: 2,
-  fov: 66,
+  fov: 59,
   bright: 100,
   fps: 0,
   sens: 100,

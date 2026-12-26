@@ -1,0 +1,164 @@
+.t {
+  display: none;
+}
+.touch .t {
+  display: block;
+}
+.touch dl:not(.t) {
+  display: none;
+}
+.touch dl.t {
+  display: grid;
+}
+.touch canvas {
+  touch-action: none;
+}
+.touch {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+:root {
+  --sl: env(safe-area-inset-left, 0px);
+  --sr: env(safe-area-inset-right, 0px);
+  --sb: env(safe-area-inset-bottom, 0px);
+  --st: env(safe-area-inset-top, 0px);
+}
+.turn {
+  --sl: env(safe-area-inset-top, 0px);
+  --sr: env(safe-area-inset-bottom, 0px);
+  --sb: env(safe-area-inset-left, 0px);
+  --st: env(safe-area-inset-right, 0px);
+}
+#pad button {
+  position: fixed;
+  z-index: 1;
+  box-sizing: border-box;
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  border: 1.5px solid rgba(255,255,255,.42);
+  border-radius: 50%;
+  background: rgba(10,11,12,.4);
+  color: #fff;
+  touch-action: none;
+}
+#pad svg {
+  display: block;
+  width: 24px;
+  height: 24px;
+  margin: auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+#pad button:active,
+#pad button[aria-pressed=true] {
+  background: rgba(236,238,238,.88);
+  color: #111;
+}
+#pad #tJump {
+  width: 70px;
+  height: 70px;
+  right: calc(var(--sr) + 26px);
+  bottom: calc(var(--sb) + 92px);
+}
+#pad #tJump svg {
+  width: 36px;
+  height: 36px;
+}
+#pad #tLow {
+  width: 58px;
+  height: 58px;
+  right: calc(var(--sr) + 88px);
+  bottom: calc(var(--sb) + 26px);
+}
+#pad #tLow svg {
+  width: 30px;
+  height: 30px;
+}
+#pad #tMenu {
+  left: calc(var(--sl) + 18px);
+  top: calc(var(--st) + 12px);
+}
+#pad #tHome {
+  left: calc(var(--sl) + 74px);
+  top: calc(var(--st) + 12px);
+}
+#pad #tHit {
+  width: 66px;
+  height: 66px;
+  right: calc(var(--sr) + 108px);
+  bottom: calc(var(--sb) + 98px);
+}
+#pad #tHit svg {
+  width: 36px;
+  height: 36px;
+}
+#pad #tItem {
+  width: 66px;
+  height: 34px;
+  border-radius: 17px;
+  font: 600 12px -apple-system, sans-serif;
+  right: calc(var(--sr) + 108px);
+  bottom: calc(var(--sb) + 172px);
+}
+#pad #tRot {
+  left: calc(var(--sl) + 130px);
+  top: calc(var(--st) + 12px);
+}
+#item {
+  position: fixed;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  font-size: 13px;
+  color: #dfe3e4;
+  text-shadow: 0 1px 5px #000;
+  pointer-events: none;
+  z-index: 1;
+}
+#item[data-k="0"],
+.touch #item,
+.ride #item,
+#start:not(.off) ~ #item {
+  display: none;
+}
+#pad #tSpit {
+  width: 46px;
+  height: 46px;
+  right: calc(var(--sr) + 188px);
+  bottom: calc(var(--sb) + 26px);
+}
+#pad #tSwear {
+  width: 46px;
+  height: 46px;
+  right: calc(var(--sr) + 188px);
+  bottom: calc(var(--sb) + 172px);
+}
+#cash {
+  position: fixed;
+  left: clamp(24px, 6vw, 84px);
+  top: 42px;
+  font-size: 13px;
+  color: #dfe3e4;
+  text-shadow: 0 1px 5px #000;
+  pointer-events: none;
+  z-index: 1;
+}
+#start:not(.off) ~ #cash {
+  display: none;
+}
+.touch #cash {
+  left: calc(var(--sl) + 190px);
+  top: calc(var(--st) + 45px);
+}
+@media (orientation: portrait) {
+  html:not(.turn) .touch #cash {
+    left: calc(var(--sl) + 20px);
+    top: calc(var(--st) + 86px);
+  }
+}

@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { rigid } from '../world/terrain.js';
-import { box, canvas, clamp, loft, merge, paint, rng, tex } from '../core/utils.js';
+import { canvas, clamp, rng, tex } from '../core/utils.js';
+import { GLASS_COLORS, makeHeldItems } from './held-items.js';
 import { fpArm } from '../characters/hero.js';
-import { fistQ, SEAT, seat } from '../characters/grip.js';
+import { makeArmView } from './arm-view.js';
 import { SWEAR, tough } from '../npc/talk.js';
 import { GUN } from './guns.js';
 
@@ -10,15 +10,6 @@ import { GUN } from './guns.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z),
   NAMES = ['кулак', 'бутылка', 'спички', 'петарды', 'молотов', 'бита', 'нож', 'пистолет', 'автомат'],
   SLOTS = [0, 5, 6, 1, 4, 2, 3, 7, 8];
-const bottleGeo = () =>
-  new THREE.LatheGeometry(
-    [[0, 0], [0.031, 0], [0.034, 0.01], [0.034, 0.13], [0.03, 0.155], [0.014, 0.19], [0.0125, 0.235], [0.015, 0.237], [
-      0.015,
-      0.25,
-    ], [0, 0.25]].map((p) => new THREE.Vector2(...p)),
-    14,
-  );
-const COL = ['#3f6b3a', '#6b3d18', '#5d7f86', '#6b3d18'];
 
 export function makeHands({ scene, cam, world, G, stair, autos, fx, life, audio, shops, api, places }) {
   let boomer = null,
@@ -39,28 +30,7 @@ export function makeHands({ scene, cam, world, G, stair, autos, fx, life, audio,
     cross = document.getElementById('cross'),
     am = new THREE.Vector3(),
     mz = new THREE.Vector3();
-  const r = rng(77),
-    geo = bottleGeo(),
-    glass = COL.map((c) =>
-      new THREE.MeshStandardMaterial({
-        color: c,
-        roughness: 0.08,
-        metalness: 0.1,
-        envMapIntensity: 1.8,
-        transparent: true,
-        opacity: 0.86,
-      })
-    );
-  const label = new THREE.MeshStandardMaterial({ color: '#c9bd98', roughness: 0.8 }),
-    mk = (k) => {
-      const m = new THREE.Mesh(geo, glass[k]),
-        l = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.0347, 0.0347, 0.055, 14, 1, true).translate(0, 0.075, 0),
-          label,
-        );
-      m.add(l);
-      return m;
-    };
+  const r = rng(77), bag = api.talk.bag, items = makeHeldItems(bag);
   const dot = (stops, s = 64) => {
     const [c, g] = canvas(s), q = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
     for (const [a, k] of stops) q.addColorStop(a, k);
@@ -68,25 +38,6 @@ export function makeHands({ scene, cam, world, G, stair, autos, fx, life, audio,
     g.fillRect(0, 0, s, s);
     return tex(c, { repeat: false });
   };
-  const flameT = (() => {
-    const [c, g] = canvas(64, 128);
-    for (
-      const [w, h, k] of [[25, 108, 'rgba(255,120,20,.75)'], [17, 82, 'rgba(255,190,60,.95)'], [
-        9,
-        48,
-        'rgba(255,250,215,1)',
-      ]]
-    ) {
-      g.fillStyle = k;
-      g.filter = 'blur(3px)';
-      g.beginPath();
-      g.moveTo(32, 124 - h);
-      g.bezierCurveTo(32 + w, 124 - h * 0.45, 32 + w, 122, 32, 124);
-      g.bezierCurveTo(32 - w, 122, 32 - w, 124 - h * 0.45, 32, 124 - h);
-      g.fill();
-    }
-    return tex(c, { repeat: false });
-  })();
   const glowT = dot([[0, 'rgba(255,170,80,.75)'], [0.35, 'rgba(255,130,50,.28)'], [1, 'rgba(255,110,30,0)']]),
     soots = [0, 1, 2, 3].map((n) => { // копоть: рыжий ореол, чёрное пятно с рваным краем, прожжённая середина с пеплом
       const [c, g] = canvas(256),
@@ -152,184 +103,12 @@ export function makeHands({ scene, cam, world, G, stair, autos, fx, life, audio,
       'rgba(200,40,8,.5)',
     ], [1, 'rgba(120,10,0,0)']]),
     smokeT = dot([[0, 'rgba(150,150,150,.5)'], [0.5, 'rgba(120,120,120,.22)'], [1, 'rgba(110,110,110,0)']]);
-  // бутылка с фитилём и бита
-  const ragG = merge([
-      paint(new THREE.CylinderGeometry(0.012, 0.014, 0.05, 8).translate(0, 0.262, 0), '#d5cbb4'),
-      paint(loft([[0.28, 0.016, 0.012], [0.31, 0.022, 0.01], [0.345, 0.012, 0.006]], 8, 0.3, 3), '#c9bd9f'),
-    ]),
-    ragM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide }),
-    mkMol = () => {
-      const m = mk(0), g = new THREE.Mesh(ragG, ragM), f = flame();
-      f.position.y = 0.33;
-      f.scale.set(0.09, 0.2, 1);
-      m.add(g, f);
-      m.userData.f = f;
-      return m;
-    };
-  // нож: клинок со спуском и долом, деревянная ручка на заклёпках
-  const knifeG = (() => {
-    const q = new THREE.Shape();
-    q.moveTo(-0.0125, 0);
-    q.lineTo(-0.0125, 0.11);
-    q.quadraticCurveTo(-0.0115, 0.146, 0.0085, 0.172);
-    q.quadraticCurveTo(0.0085, 0.15, 0.0125, 0.128);
-    q.lineTo(0.0125, 0);
-    q.closePath();
-    const b = new THREE.ExtrudeGeometry(q, {
-      depth: 0.0008,
-      bevelEnabled: true,
-      bevelThickness: 0.0013,
-      bevelSize: 0.0034,
-      bevelOffset: -0.0034,
-      bevelSegments: 2,
-      curveSegments: 14,
-    }).translate(0, 0.008, -0.0004);
-    const w = new THREE.CapsuleGeometry(0.0125, 0.088, 5, 14).scale(1.05, 1, 0.72).translate(0, -0.058, 0),
-      L = [
-        paint(b, '#cfd3d6'),
-        paint(w, '#4a2d1b'),
-        box(0.03, 0.007, 0.016, 0, 0.004, 0, '#a08a4e'),
-        box(0.0035, 0.092, 0.001, 0.0035, 0.066, 0.0019, '#8d9296'),
-        box(0.0035, 0.092, 0.001, 0.0035, 0.066, -0.0019, '#8d9296'),
-      ];
-    for (const y of [-0.028, -0.058, -0.088]) {
-      L.push(
-        paint(
-          new THREE.CylinderGeometry(0.0026, 0.0026, 0.0196, 10).rotateX(Math.PI / 2).translate(0, y, 0),
-          '#b8a25c',
-        ),
-      );
-    }
-    return merge(L);
-  })();
-  const batG = merge([
-    paint(
-      new THREE.LatheGeometry(
-        [
-          [0, 0],
-          [0.021, 0.004],
-          [0.022, 0.02],
-          [0.0135, 0.035],
-          [0.0145, 0.2],
-          [0.02, 0.36],
-          [0.031, 0.56],
-          [0.034, 0.74],
-          [0.03, 0.8],
-          [0.012, 0.822],
-          [0, 0.824],
-        ].map((p) => new THREE.Vector2(...p)),
-        16,
-      ),
-      '#b08a56',
-    ),
-    paint(new THREE.CylinderGeometry(0.0165, 0.0155, 0.2, 12).translate(0, 0.13, 0), '#23201e'),
-    paint(new THREE.CylinderGeometry(0.0345, 0.0338, 0.012, 16).translate(0, 0.66, 0), '#7d2a22'),
-  ]);
-  const nailG = merge(
-      Array.from(
-        { length: 13 },
-        (_, i) =>
-          new THREE.CylinderGeometry(0.0034, 0.0014, 0.062, 7).translate(0, 0.052, 0).rotateZ(
-            Math.PI / 2 + Math.sin(i * 5) * 0.12,
-          ).rotateY(i * 2.4).translate(0, 0.6 + i * 0.0145, 0),
-      ),
-    ),
-    bigG = merge(
-      [[0, 0], [0.023, 0], [-0.023, 0], [0.0115, 0.02], [-0.0115, 0.02], [0.0115, -0.02], [-0.0115, -0.02]].map((
-        [x, z],
-      ) => paint(new THREE.CylinderGeometry(0.011, 0.011, 0.07, 8).translate(x, 0, z), '#a5261f')).concat(
-        paint(new THREE.CylinderGeometry(0.0355, 0.0355, 0.022, 14), '#23262a'),
-        box(0.003, 0.03, 0.003, 0, 0.048, 0, '#8d8a80'),
-      ),
-    );
-  const spitG = merge([
-      paint(new THREE.SphereGeometry(0.02, 8, 6).scale(1, 0.8, 1.6), '#cfd6c4'),
-      paint(new THREE.SphereGeometry(0.012, 7, 5).translate(0.012, 0.006, -0.036), '#dfe4d6'),
-      paint(new THREE.SphereGeometry(0.009, 6, 5).translate(-0.012, -0.005, -0.055), '#dfe4d6'),
-    ]),
-    spitM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.1, transparent: true, opacity: 0.85 }),
-    petG = merge([
-      paint(new THREE.CylinderGeometry(0.011, 0.011, 0.07, 10), '#a5261f'),
-      paint(new THREE.CylinderGeometry(0.0115, 0.0115, 0.016, 10).translate(0, 0.012, 0), '#d8c23a'),
-      box(0.003, 0.03, 0.003, 0, 0.048, 0, '#8d8a80'),
-    ]),
-    propM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 });
-  const flame = () => {
-    const s = new THREE.Sprite(
-      new THREE.SpriteMaterial({
-        map: flameT,
-        transparent: true,
-        depthWrite: false,
-        fog: false,
-        blending: THREE.AdditiveBlending,
-      }),
-    );
-    s.scale.set(0.022, 0.05, 1);
-    s.center.set(0.5, 0.05);
-    return s;
-  };
-  const stickG = merge([
-      box(0.0024, 0.044, 0.0024, 0, 0.022, 0, '#c9a870'),
-      paint(new THREE.SphereGeometry(0.0028, 8, 6).scale(1, 1.4, 1).translate(0, 0.045, 0), '#3b1512'),
-    ]),
-    stickM = new THREE.MeshBasicMaterial({ vertexColors: true }),
-    burntM = new THREE.MeshBasicMaterial({ color: '#0c0a09' });
-
-  // ── руки от первого лица ──
-  const rig = new THREE.Group(), arms = [];
-  scene.add(rigid(rig));
-  rig.visible = false;
-  const buildArms = () => {
-    for (const a of arms.splice(0)) a.removeFromParent();
-    for (const s of [-1, 1]) {
-      const g = fpArm(s, ...api.sleeve());
-      g.userData.s = s;
-      rig.add(g);
-      arms.push(g);
-    }
-  };
-  buildArms();
-  const held = mk(0), match = new THREE.Mesh(stickG, stickM), mf = flame();
-  const pet = new THREE.Mesh(petG, propM), pf = flame();
-  pet.add(pf);
-  pf.position.y = 0.062;
-  pet.frustumCulled = false;
-  const mol = mkMol(),
-    bat = new THREE.Mesh(batG, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 }));
-  bat.frustumCulled = false;
-  const nails = new THREE.Mesh(
-    nailG,
-    new THREE.MeshStandardMaterial({ color: '#aab0b4', roughness: 0.32, metalness: 0.85 }),
-  );
-  nails.frustumCulled = false;
-  bat.add(nails);
-  const knife = new THREE.Mesh(
-    knifeG,
-    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.55, envMapIntensity: 1.5 }),
-  );
-  knife.frustumCulled = false;
-  knife.visible = false;
-  mol.traverse((o) => {
-    o.frustumCulled = false;
-  });
-  held.visible =
-    match.visible =
-    pet.visible =
-    mol.visible =
-    bat.visible =
-      false;
-  match.scale.setScalar(1.6);
-  match.add(mf);
-  mf.position.y = 0.045;
-  held.traverse((o) => {
-    o.frustumCulled = false;
-  });
-  match.frustumCulled = false;
+  const arms = makeArmView({ scene, cam, sleeve: api.sleeve });
 
   // ── бутылки, которые валяются по району ──
-  const bag = api.talk.bag, soot = [], lie = [];
+  const soot = [], lie = [];
   const drop = (x, z, y, stand = r() < 0.45) => {
-    const m = mk(Math.floor(r() * 4)), h = y ?? G.height(x, z);
+    const m = items.bottle(Math.floor(r() * 4)), h = y ?? G.height(x, z);
     m.position.set(x, h + (stand ? 0 : 0.034), z);
     m.rotation.set(stand ? 0 : Math.PI / 2, 0, r() * 6.28);
     m.userData.live = true;
@@ -358,11 +137,7 @@ export function makeHands({ scene, cam, world, G, stair, autos, fx, life, audio,
   };
   for (const [x, z, y, st] of places) drop(x, z, y, st);
 
-  let rest = 9,
-    gait = 0,
-    swap = 0,
-    lastM = -1,
-    put = 0,
+  let put = 0,
     spitCd = 0,
     seeded = false,
     mode = 0,
@@ -423,7 +198,7 @@ export function makeHands({ scene, cam, world, G, stair, autos, fx, life, audio,
     }
   } catch { /* хранилища нет */ }
   const shards = (at, k, v = [0, 0.4, 0]) => {
-    fx.burst(at, 30, { color: COL[k], spread: [0.05, 0.05, 0.05], vel: v, kick: 2.1, size: 0.03 });
+    fx.burst(at, 30, { color: GLASS_COLORS[k], spread: [0.05, 0.05, 0.05], vel: v, kick: 2.1, size: 0.03 });
     audio.hit('glass', at);
   };
   const decal = (map, at, nr, s, add) => {
@@ -496,27 +271,19 @@ export function makeHands({ scene, cam, world, G, stair, autos, fx, life, audio,
     return best;
   }
   function launch(kind, p, v, k = 0, mine = true) {
-    const m = kind === 'bottle'
-      ? mk(k)
-      : kind === 'molotov'
-      ? mkMol()
-      : kind === 'spit'
-      ? new THREE.Mesh(spitG, spitM)
-      : kind === 'petard'
-      ? new THREE.Mesh(k === 1 ? bigG : petG, propM)
-      : new THREE.Mesh(stickG, stickM);
+    const m = items.projectile(kind, k);
     m.position.copy(p);
     m.userData.live = true;
     scene.add(m);
     const o = { kind, m, p: p.clone(), v: v.clone(), k, t: 0, w: V(r.range(-14, 14), 0, r.range(-14, 14)) };
     if (kind === 'match') {
-      o.f = flame();
+      o.f = items.flame();
       o.f.position.y = 0.045;
       m.scale.setScalar(1.6);
       m.add(o.f);
     }
     if (kind === 'petard') {
-      o.f = flame();
+      o.f = items.flame();
       o.f.position.y = 0.062;
       m.add(o.f);
       o.fuse = 1.9;
@@ -618,7 +385,7 @@ export function makeHands({ scene, cam, world, G, stair, autos, fx, life, audio,
     } catch { /* хранилища нет */ }
   };
   const stickAt = (at, n) => {
-    const m = new THREE.Mesh(stickG, burntM);
+    const m = items.burntStick();
     m.scale.setScalar(1.6);
     m.position.copy(at);
     m.quaternion.setFromUnitVectors(up, V(r.range(-0.5, 0.5), n.y < 0 ? -1 : 1, r.range(-0.5, 0.5)).normalize());
@@ -1024,53 +791,12 @@ export function makeHands({ scene, cam, world, G, stair, autos, fx, life, audio,
       vm.k = k;
       vm.castShadow = false;
       vm.frustumCulled = false;
-      rig.add(vm);
+      arms.rig.add(vm);
       hm = guns.model(k);
     }
     api.hero().gunO = hm;
     hm.visible = !first;
     vm.visible = first;
-  };
-  const hG = V(),
-    hA = V(),
-    hU = V(),
-    hC = V(),
-    fpTo = (o, s, G, a, u, wide) => {
-      const c = o.userData.wide(wide);
-      fistQ(o.quaternion, s, a, u);
-      o.position.copy(G).sub(hC.copy(c.position).applyQuaternion(o.quaternion));
-    };
-  const gunArms = (t) => {
-    if (!vm) return;
-    const L = mode === 8,
-      z = zoom,
-      dn = loadT > 0 ? Math.sin(Math.min(1, (1 - loadT / GUN[mode].load) * 1.02) * Math.PI) : 0,
-      sway = Math.sin(t * 1.7) * 0.003 * (1 - z),
-      run = api.speed() > 3.6 && !trig && rec <= 0 ? 1 : 0;
-    gunArms.r = (gunArms.r || 0) + (run - (gunArms.r || 0)) * 0.12;
-    const q = gunArms.r * (1 - z);
-    vm.position.set(
-      (L ? 0.12 : 0.125) * (1 - z),
-      (L ? -0.135 : -0.115) * (1 - z) - (L ? 0.099 : 0.0635) * z + sway - dn * 0.09 - q * 0.04,
-      (L ? -0.34 : -0.4) + rec * (L ? 0.035 : 0.03),
-    );
-    vm.rotation.set(rec * (L ? 0.03 : 0.11) - dn * 0.45 - q * 0.35, q * 0.5, dn * 0.5);
-    const [a, b] = arms,
-      at = (v, x, y, zz) => v.set(x, y, zz).applyQuaternion(vm.quaternion),
-      g = (x, y, zz) => at(hG, x, y, zz).add(vm.position);
-    a.visible = b.visible = true;
-    const k1 = mode === 8;
-    fpTo(b, 1, g(0, k1 ? -0.018 : -0.012, 0.01), at(hA, -0.16, 0.34, -1), at(hU, 0, 1, 0.45), false);
-    if (k1) {
-      fpTo(
-        a,
-        -1,
-        g(-0.004, 0.024 - dn * 0.1, -0.235 + dn * 0.13),
-        at(hA, 0.66, 0.62, -0.3),
-        at(hU, 0, 0.05, -1),
-        false,
-      );
-    } else fpTo(a, -1, g(-0.02, -0.026 - dn * 0.11, 0.002), at(hA, 0.36, 0.36, -0.95), at(hU, 0.08, 1, 0.4), true);
   };
   const H0 = () => api.hero().hand;
   let t0 = 0;
@@ -1179,7 +905,7 @@ export function makeHands({ scene, cam, world, G, stair, autos, fx, life, audio,
       if (mode === 1 && !n) mode = 0;
       show();
     },
-    dress: buildArms,
+    dress: arms.dress,
     pick(i) {
       if (i > 6 && !A[i].own) {
         api.say(i === 7 ? 'пистолета нет: ты его выкинул' : 'автомата нет: забери у мусоров или в их УАЗе');
@@ -1239,23 +965,8 @@ export function makeHands({ scene, cam, world, G, stair, autos, fx, life, audio,
       : true),
     // вещь отдельно от рук: для картинок в карманах
     thing(m) {
-      const M = (g, a) => new THREE.Mesh(g, a);
       if (m === 0) return fpArm(1, ...api.sleeve());
-      if (m === 1) return mk(0);
-      if (m === 2) return M(stickG, stickM);
-      if (m === 3) return M(bag.bomb ? bigG : petG, propM);
-      if (m === 4) {
-        const q = mkMol();
-        q.userData.f.visible = false;
-        return q;
-      }
-      if (m === 5) {
-        const q = M(batG, bat.material);
-        if (bag.nbat) q.add(M(nailG, nails.material));
-        return q;
-      }
-      if (m === 6) return M(knifeG, knife.material);
-      return guns.model(m);
+      return m > 6 ? guns.model(m) : items.preview(m);
     },
     // выкинуть перед собой: ствол падает на землю, его можно поднять
     toss(m) {
@@ -1492,114 +1203,22 @@ export function makeHands({ scene, cam, world, G, stair, autos, fx, life, audio,
       H.aim = H.gun && (hotT > 0 || trig || zoomOn);
       H.loadK = loadT > 0 && H.gun ? Math.sin(Math.min(1, (1 - loadT / GUN[mode].load) * 1.02) * Math.PI) : 0;
       first = on && firstP;
-      rig.visible = first;
-      rest = sw > 0 || lit > 0 ? 0 : rest + dt;
-      gait += dt * api.speed() * 2.1;
-      gunView(on, t);
-      held.material = glass[hands.k || 0];
-      held.visible = on && mode === 1 && hitAt <= 0 && n > 0;
-      pet.visible = on && mode === 3 && !(sw > 0 && hitAt <= 0);
-      match.visible = on && mode === 2 && (lit > 0 || cool > -0.2) && !(sw > 0 && hitAt <= 0);
-      mf.visible = lit > 0;
-      pf.visible = lit > 0;
-      if (lit > 0) pf.scale.set(0.02 * (0.8 + Math.sin(t * 43) * 0.3), 0.032 * (0.8 + Math.sin(t * 57) * 0.3), 1);
-      if (mf.visible) mf.scale.set(0.022 * (0.9 + Math.sin(t * 31) * 0.12), 0.05 * (0.9 + Math.sin(t * 23) * 0.16), 1);
-      mol.visible = on && mode === 4 && !(sw > 0 && hitAt <= 0);
-      mol.userData.f.visible = lit > 0;
-      if (lit > 0) {
-        mol.userData.f.scale.set(0.075 * (0.85 + Math.sin(t * 29) * 0.15), 0.17 * (0.85 + Math.sin(t * 21) * 0.2), 1);
-      }
-      bat.visible = on && mode === 5;
-      nails.visible = bag.nbat > 0;
-      pet.geometry = bag.bomb ? bigG : petG;
-      knife.visible = on && mode === 6;
-      const parent = first ? arms[1].userData.wide(mode === 1 || mode === 4) : H.hand;
-      for (const o of [held, match, pet, mol, bat, knife]) if (o.parent !== parent) parent.add(o);
-      if (mode !== lastM) {
-        if (lastM >= 0) swap = 1;
-        lastM = mode;
-      }
-      swap = Math.max(0, swap - dt * 4.2);
-      if (first) {
-        rig.position.copy(cam.position);
-        rig.quaternion.copy(cam.quaternion);
-        if (swap > 0) rig.translateY(-0.26 * swap * swap);
-        const V1 = Math.min(1, api.speed() / 5.8),
-          run1 = clamp((api.speed() - 3.2) / 2, 0, 1),
-          calm = clamp((rest - 1.1) * 2.2, 0, 1);
-        if (life.load) rig.visible = true;
-        for (const a of arms) {
-          const s = a.userData.s,
-            act = s === side && sw > 0,
-            k = act ? Math.sin(Math.min(1, (1 - sw) * 1.7) * Math.PI) : 0,
-            hold = mode > 0;
-          a.visible = true;
-          const lazy = hold && s < 0 ? (act ? 0 : 1) : hold ? 0 : act ? 0 : calm,
-            step = Math.sin(gait + (s > 0 ? Math.PI : 0)),
-            y = hold && s > 0 ? -0.25 : -0.27;
-          a.position.set(
-            s * (0.25 - k * 0.19),
-            y + k * 0.13 + Math.sin(t * 1.7) * 0.004,
-            -0.4 - k * (hold ? 0.22 : 0.42),
-          );
-          a.rotation.set(-1.05 - k * 0.42 + (hold ? 0.35 - k * 0.7 : 0), s * 0.12, s * (0.28 - k * 0.2));
-          if (!act) {
-            a.position.x += s * lazy * 0.005;
-            a.position.y += -0.025 * lazy + Math.abs(step) * 0.014 * V1 + run1 * step * 0.05;
-            a.position.z += lazy * 0.02 - step * (0.02 + run1 * 0.09) * V1;
-            a.rotation.x += lazy * 0.16 + run1 * step * 0.22;
-            a.rotation.z += s * lazy * 0.1;
-          }
-          if (mode === 5 && s > 0) {
-            const e = act ? 1 - sw : 0,
-              w = act
-                ? (e < 0.3 ? -e / 0.3 * 0.5 : -0.5 + Math.min(1, (e - 0.3) / 0.25) * 2.1 - Math.max(0, e - 0.6) * 4)
-                : 0;
-            a.position.x = 0.26 - Math.max(0, w) * 0.2;
-            a.rotation.set(-0.55 - Math.max(0, w) * 0.75, 0.1, -0.15 + w * 0.95);
-          } else if (mode === 6 && s > 0) {
-            a.position.set(0.24 - k * 0.15, -0.25 + k * 0.12, -0.4 - k * 0.3);
-            a.rotation.set(-0.72 - k * 0.72, 0.12, 0.2 - k * 0.12);
-          }
-          if (life.load) {
-            a.position.set(s * 0.2, -0.33, -0.36);
-            a.rotation.set(-1.22, s * 0.05, s * 0.1);
-          }
-        }
-      }
-      if (first && mode > 0 && mode < 7 && !life.load) { // вещь в правой руке: большой палец вверх, рукоятка вдоль ладони
-        const a = arms[1],
-          act = side > 0 && sw > 0,
-          e = act ? 1 - sw : 0,
-          k = act ? Math.sin(Math.min(1, e * 1.7) * Math.PI) : 0,
-          V1 = Math.min(1, api.speed() / 5.8),
-          st = Math.sin(gait + Math.PI),
-          rn = clamp((api.speed() - 3.2) / 2, 0, 1),
-          bob = Math.sin(t * 1.7) * 0.004 + Math.abs(st) * 0.012 * V1 + st * rn * 0.04;
-        if (mode === 5) {
-          const w = act
-              ? (e < 0.3 ? (-e / 0.3) * 0.5 : -0.5 + Math.min(1, (e - 0.3) / 0.25) * 2.1 - Math.max(0, e - 0.6) * 4)
-              : 0,
-            q = Math.max(0, w);
-          hG.set(0.17 - q * 0.1, -0.19 + bob + q * 0.03, -0.46 - q * 0.12);
-          hA.set(-0.2 - q * 0.2, 0.42 - q * 0.2, -0.86);
-          hU.set(0.16 - w * 0.9, 0.95 - q * 0.42, 0.12 - q * 0.75);
-        } else if (mode === 6) {
-          hG.set(0.2 - k * 0.12, -0.2 + bob + k * 0.09, -0.42 - k * 0.28);
-          hA.set(-0.2, 0.3 + k * 0.25, -0.9);
-          hU.set(-0.14, 0.95 - k * 0.15, 0.1 - k * 0.6);
-        } else {
-          hG.set(0.19 - k * 0.1, -0.2 + bob + k * 0.16, -0.43 - k * 0.2);
-          hA.set(-0.2, 0.3 + k * 0.15, -0.9);
-          hU.set(-0.1, 1, 0.12 + k * 0.4 - k * k * 0.9);
-        }
-        fpTo(a, 1, hG, hA, hU, mode === 1 || mode === 4);
-      }
-      if (first) gunArms(t);
-      {
-        const o = [null, held, match, pet, mol, bat, knife][mode], q = SEAT[mode];
-        if (o && q) seat(o, ...q);
-      }
+      gunView(on);
+      arms.update(dt, t, {
+        mode,
+        first,
+        speed: api.speed(),
+        carrying: life.load,
+        side,
+        sw,
+        lit,
+        vm,
+        zoom,
+        loadT,
+        rec,
+        trig,
+      });
+      items.update(first ? arms.grip : H.hand, { t, mode, on, hitAt, n, sw, lit, cool, glassIndex: hands.k || 0 });
       for (let i = fly.length - 1; i >= 0; i--) {
         const o = fly[i];
         o.t += dt;
@@ -1672,7 +1291,7 @@ export function makeHands({ scene, cam, world, G, stair, autos, fx, life, audio,
               o[q] = null;
             }
           }
-          o.m.material = burntM;
+          o.m.material = items.burntM;
           continue;
         }
         const fl = 0.85 + Math.sin(t * 27 + o.p.x * 9) * 0.1 + Math.sin(t * 41 + o.p.z * 7) * 0.07;

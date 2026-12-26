@@ -2,164 +2,14 @@ import { detail, lodStep } from '../render/lod.js';
 import * as THREE from 'three';
 import { rigid } from '../world/terrain.js';
 import { box, clamp, lerp, merge, paint, rng, rod } from '../core/utils.js';
-import { loft } from '../core/utils.js';
-import { tint } from '../characters/heads.js';
+import { KINDS } from '../vehicles/bikes.js';
+import { gaze, updateSpeech } from './gaze.js';
 import { S as Se } from '../core/seasons.js';
-import { PEOPLE } from '../characters/residents.js';
+import { PEOPLE } from '../characters/cast.js';
 import { makePerson } from '../characters/figure.js';
 import { makeHero } from '../characters/hero.js';
 import { makeRagdoll } from '../characters/ragdoll.js';
 import { kindOf, tough } from './talk.js';
-
-const wheel = (R, t, c, spokes, hub) => {
-  const L = [
-    paint(new THREE.TorusGeometry(R - t, t, 8, 30).rotateY(Math.PI / 2), '#101011'),
-    paint(new THREE.TorusGeometry(R - t * 2.2, t * 0.35, 6, 30).rotateY(Math.PI / 2), c),
-    paint(new THREE.CylinderGeometry(hub, hub, 0.09, 12).rotateZ(Math.PI / 2), '#777a7c'),
-  ];
-  for (let k = 0; k < spokes; k++) {
-    const a = (k / spokes) * Math.PI * 2;
-    L.push(
-      rod(
-        [0.02 * (k % 2 ? 1 : -1), 0, 0],
-        [0, Math.cos(a) * (R - t * 2), Math.sin(a) * (R - t * 2)],
-        spokes > 8 ? 0.0018 : 0.016,
-        spokes > 8 ? '#8d9092' : '#6d7072',
-        undefined,
-        4,
-      ),
-    );
-  }
-  return merge(L);
-};
-
-// ── транспорт: вперёд это +Z ──
-function bike() {
-  const c = '#7a2c22', L = [], fr = (a, b, r = 0.017) => L.push(rod(a, b, r, c));
-  const bb = [0, 0.3, -0.05],
-    seat = [0, 0.8, -0.2],
-    head = [0, 0.86, 0.4],
-    hl = [0, 0.72, 0.44],
-    rear = [0, 0.33, -0.5];
-  fr(bb, seat);
-  fr(seat, head);
-  fr(bb, hl, 0.02);
-  fr(head, hl, 0.022);
-  for (const s of [-0.055, 0.055]) {
-    L.push(
-      rod([s, ...rear.slice(1)], [s * 0.4, 0.3, -0.05], 0.009, c),
-      rod([s, ...rear.slice(1)], [s * 0.4, 0.78, -0.2], 0.008, c),
-    );
-  }
-  L.push(
-    rod(seat, [0, 0.93, -0.235], 0.013, '#8d9092'),
-    box(0.15, 0.05, 0.25, 0, 0.955, -0.22, '#17130f'),
-    box(0.12, 0.02, 0.4, 0, 0.72, -0.52, '#3b3d3e'),
-    rod([0, 0.45, -0.05], [0, 0.45, -0.05001], 0.01, c),
-  );
-  for (const s of [-1, 1]) {
-    L.push(
-      paint(
-        new THREE.TorusGeometry(0.34, 0.022, 4, 14, 1.7).rotateY(Math.PI / 2).rotateX(0.2).translate(0, 0.33, -0.5),
-        '#2a2c2d',
-      ),
-    );
-  }
-  const fork = [], F0 = [0, 0, 0]; // руль с вилкой: поворачивается отдельно
-  for (const s of [-0.055, 0.055]) fork.push(rod([s, -0.53, 0.18], [s * 0.7, -0.12, 0.03], 0.011, c));
-  fork.push(
-    rod([0, -0.14, 0.04], [0, 0.17, -0.05], 0.014, '#8d9092'),
-    rod([-0.3, 0.2, -0.12], [-0.08, 0.17, -0.03], 0.011, '#8d9092'),
-    rod([0.3, 0.2, -0.12], [0.08, 0.17, -0.03], 0.011, '#8d9092'),
-    rod([-0.08, 0.17, -0.03], [0.08, 0.17, -0.03], 0.011, '#8d9092'),
-    rod([-0.32, 0.2, -0.24], [-0.3, 0.2, -0.12], 0.017, '#111'),
-    rod([0.32, 0.2, -0.24], [0.3, 0.2, -0.12], 0.017, '#111'),
-  );
-  const crank = merge([
-    rod([0.09, 0, 0], [0.09, 0.17, 0], 0.009, '#8d9092'),
-    rod([-0.09, 0, 0], [-0.09, -0.17, 0], 0.009, '#8d9092'),
-    box(0.1, 0.02, 0.07, 0.14, 0.17, 0, '#151515'),
-    box(0.1, 0.02, 0.07, -0.14, -0.17, 0, '#151515'),
-    paint(new THREE.CylinderGeometry(0.09, 0.09, 0.006, 22).rotateZ(Math.PI / 2).translate(0.045, 0, 0), '#5d6062'),
-  ]);
-  return {
-    body: merge(L),
-    fork: merge(fork),
-    forkAt: [0, 0.86, 0.4],
-    fw: [0, -0.53, 0.18],
-    rw: rear,
-    R: 0.33,
-    wheel: wheel(0.33, 0.019, '#8d9092', 28, 0.02),
-    crank,
-    crankAt: bb,
-  };
-}
-function moped() {
-  const c = '#20465a', L = [];
-  L.push(
-    tint(
-      loft([[0.3, 0.1, 0.42, 0, -0.42], [0.42, 0.17, 0.5, 0, -0.45], [0.58, 0.18, 0.52, 0, -0.47], [
-        0.68,
-        0.15,
-        0.5,
-        0,
-        -0.44,
-      ], [0.72, 0.1, 0.44, 0, -0.42]], 26),
-      c,
-    ),
-  );
-  L.push(
-    tint(
-      loft([[0.72, 0.13, 0.4, 0, -0.38], [0.77, 0.145, 0.42, 0, -0.38], [0.81, 0.13, 0.4, 0, -0.4], [
-        0.825,
-        0.06,
-        0.3,
-        0,
-        -0.4,
-      ]], 24),
-      '#141312',
-    ),
-  );
-  L.push(box(0.34, 0.06, 0.5, 0, 0.3, 0.14, '#1d1e1f'), box(0.38, 0.05, 0.5, 0, 0.26, 0.14, c));
-  L.push(
-    box(0.4, 0.56, 0.05, 0, 0.56, 0.42, c, -0.22),
-    box(0.3, 0.5, 0.05, 0, 0.56, 0.37, '#1d1e1f', -0.22),
-    box(0.1, 0.07, 0.04, 0, 0.6, -0.96, '#7a120e'),
-    box(0.16, 0.11, 0.015, 0, 0.45, -0.94, '#c9c9c4'),
-    rod([0.13, 0.27, -0.5], [0.15, 0.36, -0.95], 0.04, '#4b4d4e'),
-    rod([-0.18, 0.72, -0.72], [0.18, 0.72, -0.72], 0.012, '#8d9092'),
-    rod([-0.18, 0.72, -0.72], [-0.14, 0.74, -0.95], 0.012, '#8d9092'),
-    rod([0.18, 0.72, -0.72], [0.14, 0.74, -0.95], 0.012, '#8d9092'),
-  );
-  const fork = [
-    tint(loft([[-0.04, 0.1, 0.09, 0, 0.02], [0.06, 0.15, 0.12, 0, 0.03], [0.13, 0.12, 0.1, 0, 0]], 20), c),
-    paint(new THREE.CylinderGeometry(0.065, 0.065, 0.03, 18).rotateX(Math.PI / 2).translate(0, 0.05, 0.14), '#d6d4c4'),
-    rod([-0.34, 0.12, -0.08], [0.34, 0.12, -0.08], 0.014, '#8d9092'),
-    rod([-0.36, 0.12, -0.085], [-0.25, 0.12, -0.08], 0.02, '#111'),
-    rod([0.36, 0.12, -0.085], [0.25, 0.12, -0.08], 0.02, '#111'),
-    box(0.16, 0.24, 0.34, 0, -0.42, 0.16, c, 0.2),
-  ];
-  for (const s of [-1, 1]) {
-    fork.push(
-      rod([s * 0.07, -0.66, 0.2], [s * 0.05, -0.05, 0.02], 0.018, '#3a3c3d'),
-      rod([s * 0.24, 0.12, -0.06], [s * 0.3, 0.34, -0.02], 0.006, '#333'),
-      box(0.1, 0.07, 0.02, s * 0.31, 0.37, -0.02, '#17181a'),
-    );
-  }
-  return {
-    body: merge(L),
-    fork: merge(fork),
-    forkAt: [0, 0.88, 0.4],
-    fw: [0, -0.66, 0.2],
-    rw: [0, 0.22, -0.62],
-    R: 0.22,
-    wheel: wheel(0.22, 0.05, '#6d7072', 5, 0.04),
-  };
-}
-const KINDS = {
-  bike: { make: bike, max: 6.5, fast: 9.5, acc: 3.2, seat: 0.0, back: -0.21, name: 'на велик' },
-  moped: { make: moped, max: 11, fast: 15, acc: 5, seat: -0.17, back: -0.36, name: 'на скутер' },
-};
 
 // персонаж со своим набором вещей в роли прохожего
 function dressed(look) {
@@ -177,7 +27,7 @@ const satchel = (o) => {
   return new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }));
 };
 
-export function makeLife(
+export async function makeLife(
   {
     scene,
     world,
@@ -186,6 +36,7 @@ export function makeLife(
     flat,
     hero,
     paths,
+    breath,
     rides,
     seats,
     stands = [],
@@ -802,7 +653,18 @@ export function makeLife(
     sitters.push(f);
   }
   const all = [...folk, ...sitters];
-  Se.on(() => {
+  // Сразу используем собранные скелеты в сцене. Уступаем кадр по времени, а не для каждого прохожего.
+  let season = Se.k, slice = performance.now();
+  for (let i = 0; i < all.length; i++) {
+    suit(all[i]);
+    if (performance.now() - slice > (lite ? 22 : 48)) {
+      await breath(80 + Math.round((lite ? 18 : 9) * (i + 1) / all.length), 24);
+      slice = performance.now();
+    }
+  }
+  Se.on((_, name) => {
+    if (name === season) return;
+    season = name;
     for (const f of all) suit(f);
   });
   const late = folk.filter((f) => f.o.look);
@@ -844,20 +706,6 @@ export function makeLife(
       act: () => (life.crew?.canRob(f) ? life.crew.rob(f) : f.o.med ? api.heal?.(f) : api.talk.open(f)),
     });
   }
-  function gaze(f, dt, dx, dz, D, same) {
-    let y = 0, x = f.job === 'phone' && (f.stand || f.m > 0.5) ? 0.42 : 0;
-    if (same && D < 5 && D > 0.3) {
-      const a = Math.atan2(dx, dz) - f.a, w = Math.atan2(Math.sin(a), Math.cos(a));
-      if (Math.abs(w) < 1.9) {
-        y = clamp(w, -1.15, 1.15);
-        x = clamp((f.g.position.y + 1.6 * f.h - api.p.y - 1.62) / Math.max(D, 0.8), -0.4, 0.5);
-      }
-    } else if (f.stand && !x) y = Math.sin(f.ph * 0.21) * 0.3;
-    const k = Math.min(1, dt * 5);
-    f.hy += (y - f.hy) * k;
-    f.hx += (x - f.hx) * k;
-    f.head.rotation.set(f.hx, f.hy, 0);
-  }
   // по нескольку человек за кадр: кто далеко, тому грубую модель
   let turn = 0;
   function trim() {
@@ -875,19 +723,23 @@ export function makeLife(
   }
   function folkUpdate(dt, t) {
     trim();
+    updateSpeech(api, all, dt, t);
     for (const f of sitters) {
-      const p = f.g.position, dx = api.p.x - p.x, dz = api.p.z - p.z;
+      const p = f.g.position, eye = api.observer(), dx = eye.x - p.x, dz = eye.z - p.z;
       f.g.visible = Math.hypot(api.cam.x - p.x, api.cam.z - p.z) < FAR;
       if (!f.g.visible) continue;
       f.ph += dt;
-      const b = Math.sin(f.ph * 1.3) * 0.02;
-      for (const i of [0, 1]) {
-        f.l[i].rotation.set(-1.5, 0, (i ? 1 : -1) * 0.07);
-        f.kn[i].rotation.x = 1.46;
-        f.arms[i].rotation.set(-0.42 + b, 0, (i ? 1 : -1) * 0.1);
-        f.el[i].rotation.set(-1.0 - b, 0, (i ? -1 : 1) * 0.55);
+      if (f.body.userData.benchPose) f.body.userData.benchPose(f.ph, p, f.a, G);
+      else {
+        const b = Math.sin(f.ph * 1.3) * .02;
+        for (const i of [0, 1]) {
+          f.l[i].rotation.set(-1.5, 0, (i ? 1 : -1) * .07);
+          f.kn[i].rotation.x = 1.46;
+          f.arms[i].rotation.set(-.42 + b, 0, (i ? 1 : -1) * .1);
+          f.el[i].rotation.set(-1 - b, 0, (i ? -1 : 1) * .55);
+        }
       }
-      gaze(f, dt, dx, dz, Math.hypot(dx, dz), Math.abs(api.p.y - p.y) < 2.5);
+      gaze(api, f, dt, dx, dz, Math.hypot(dx, dz), Math.abs(api.p.y - p.y) < 2.5);
     }
     for (const f of folk) {
       if (f.gone) {
@@ -1017,7 +869,7 @@ export function makeLife(
         f.l[0].rotation.x -= 0.06;
         f.kn[0].rotation.x += 0.09;
       }
-      gaze(f, dt, dx, dz, D, same);
+      gaze(api, f, dt, dx, dz, D, same);
     }
   }
 

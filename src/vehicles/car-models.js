@@ -861,6 +861,37 @@ export function carGeometry(o) {
     ly = old ? 0.7 : mod ? belt - 0.12 : 0.71,
     lz = old ? 0.56 : W - (mod ? 0.2 : 0.29),
     lw = old ? 0.36 : mod ? 0.26 : 0.46;
+  // Trim around the lenses catches broad, overcast highlights.
+  for (const z of [-1, 1]) {
+    const x = r - .018;
+    D.push(box(.038, lh + .018, lw + .018, x, ly, z * lz, '#23201e'));
+    D.push(box(.014, .007, lw + .014, x - .017, ly + lh * .5 + .006, z * lz, '#9b9993'));
+    D.push(box(.012, .017, .127, x - .015, ly - lh * .5 - .028, z * lz, '#282627'));
+    for (const h of [.33, .342]) D.push(box(.022, .007, .28, r - .048, h, z * W * .59, '#222121'));
+    const ty = old ? .66 : mod ? .78 : .7;
+    if (z > 0) D.push(box(.015, .125, .539, r - (old ? .061 : .032), ty, 0, '#1c1c1c'));
+    if (z > 0) D.push(box(.045, .022, .27, r - .032, ty + .088, 0, '#1c1b19'));
+    if (!old && !o.med) {
+      const dx = X + .017, h = T1 + .02;
+      D.push(box(.016, .148, .35, dx - .01, h, z * (W - .33), '#191a1c'));
+    }
+    const edge = W + .006;
+    D.push(rod([B - .02, belt - .018, z * edge], [B - .018, .32, z * edge], .0035, '#141617'));
+    const handleZ = z * (W + .009);
+    if (face !== 'audi') {
+      for (const hx of [B + .2, C + .12]) {
+        D.push(box(.17, .032, .009, hx, belt - .146, handleZ, '#171715'));
+        D.push(
+          rod(
+            [hx - .061, belt - .136, handleZ + z * .01],
+            [hx + .061, belt - .136, handleZ + z * .01],
+            .008,
+            old ? '#aba99f' : '#585b5c',
+          ),
+        );
+      }
+    }
+  }
   const lights = merge([
     box(0.05, lh, lw, r - (old ? 0.01 : 0.012), ly, lz, '#ffffff'),
     box(0.05, lh, lw, r - (old ? 0.01 : 0.012), ly, -lz, '#ffffff'),
@@ -919,10 +950,15 @@ export function carPaint(color, { dirt = 0.7, snow = 0.7, wb = 0, ...o } = {}) {
         '#include <color_fragment>',
         `#include <color_fragment>
         diffuseColor.rgb *= mix(vec3(1.), vec3(.98, 1.13, 1.42), uWb * (1. - uWin)); // чисто белый и под тёплым солнцем
-        float a = ns(vL * 5.) * .6 + ns(vL * 23.) * .4;
-        dq = smoothstep(.72, .28, vL.y + (a - .5) * .34) * uDirt * mix(.45, 1., uWin) + smoothstep(.55, .8, a) * uDirt * .08;
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.27, .26, .245), dq);
-        float sn = smoothstep(1.12 - uSnow * .75, 1.3 - uSnow * .65, vLn.y + (a - .5) * .55) * step(.72, vL.y) * step(.01, uSnow) * uWin; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.72, .73, .75), sn); dq = max(dq, sn);
+        float frost=ns(vL*39.)*.30+ns(vL*181.)*.70;
+        float a=ns(vL*5.)*.46+ns(vL*23.)*.32+frost*.22;
+        float drain=ns(vL*vec3(70.,3.,70.));
+        dq = (1.-smoothstep(.28,.72,vL.y + (a - .5) * .34)) * uDirt * mix(.45, 1., uWin) + smoothstep(.55, .8, a) * uDirt * .08;
+        dq=clamp(dq*(.42+.59*drain),0.,1.);
+        float salt=smoothstep(.45,.84,frost+drain*.2);
+        diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.085,.074,.067),vec3(.27,.26,.245),salt),dq);
+        diffuseColor.rgb*=mix(.36,1.,smoothstep(.12,.47,vL.y));
+        float sn = smoothstep(1.12 - uSnow * .75, 1.3 - uSnow * .65, vLn.y + (a - .5) * .55) * step(.72, vL.y) * step(.01, uSnow) * uWin; diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.69,.72,.75)*(.74+.4*frost),sn); dq = max(dq, sn);
         if (uChar > 0.) { float cb = smoothstep(0., .35, uChar * 1.5 - .25 + (a - .5) * .7 + (vL.x - .3) * .22 * (1. - uChar)); vec3 ash = mix(vec3(.017, .015, .014), mix(vec3(.095, .042, .02), vec3(.085, .08, .075), smoothstep(.4, .6, ns(vL * 13.))), smoothstep(.5, .85, ns(vL * 5.3 + 7.) * .78 + ns(vL * 31.) * .22)); diffuseColor.rgb = mix(diffuseColor.rgb, ash, cb); dq = max(dq, cb); }
         if (!gl_FrontFacing) { diffuseColor.rgb = vec3(.045, .043, .04); dq = 1.; }`,
       )

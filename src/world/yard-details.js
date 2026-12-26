@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { box, canvas, merge, paint, rng, rod, tex } from '../core/utils.js';
 import { goods } from './landmarks.js';
-import { PEOPLE } from '../characters/residents.js';
+import { PEOPLE } from '../characters/cast.js';
 import { makePerson } from '../characters/figure.js';
 import { S } from '../core/seasons.js';
 import { tagOn } from './street.js';

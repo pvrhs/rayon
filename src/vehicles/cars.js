@@ -1,3 +1,6 @@
+import { makeBatches } from './batches.js';
+import { S } from '../core/seasons.js';
+import { carriageDetails } from './lights.js';
 import * as THREE from 'three';
 import { canvas, clamp, lerp, tex } from '../core/utils.js';
 import { carGeometry, carPaint, SPECS } from './car-models.js';
@@ -5,6 +8,7 @@ import { carGeometry, carPaint, SPECS } from './car-models.js';
 // Все машины двора. Далёкие рисуются пачкой, ближние становятся настоящими: салон, стёкла, колёса, вмятины, езда.
 const V3 = THREE.Vector3;
 export function makeAutos({ scene, world, fx, list, thaw, near: NEAR = 12 }) {
+  const fittings = carriageDetails();
   const FAR = NEAR + 6,
     shadeM = (() => {
       const [c, g] = canvas(128, 64), q = g.createRadialGradient(32, 32, 8, 32, 32, 32);
@@ -34,21 +38,43 @@ export function makeAutos({ scene, world, fx, list, thaw, near: NEAR = 12 }) {
     inMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, envMapIntensity: 0.9 });
   const lamp = {
       off: new THREE.MeshStandardMaterial({ color: '#5a0d0b', roughness: 0.3 }),
-      on: new THREE.MeshBasicMaterial({ color: new THREE.Color(0.75, 0.02, 0.012) }),
+      on: new THREE.MeshBasicMaterial({ color: new THREE.Color(0.115, 0.007, 0.005) }),
     },
     G = (t) => (geo[t] ||= carGeometry(SPECS[t]));
   const glass = new THREE.MeshStandardMaterial({
       color: '#0b0e10',
-      roughness: 0.05,
+      roughness: 0.245,
       metalness: 0,
       transparent: true,
-      opacity: 0.42,
-      envMapIntensity: 1.7,
+      opacity: 0.59,
+      envMapIntensity: 2.1,
       side: THREE.DoubleSide,
       depthWrite: false,
     }),
     glassFar = carPaint('#0a0c0e', { dirt: 0.5, snow: 0.55, roughness: 0.07 });
   const clear = glass.clone();
+  glass.onBeforeCompile = (shader) => {
+    shader.uniforms.uFrost = S.win;
+    shader.vertexShader = 'varying vec3 vPane;\n' +
+      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvPane=position;');
+    shader.fragmentShader = 'varying vec3 vPane; uniform float uFrost;\n' +
+      shader.fragmentShader.replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+      vec3 h=fract(floor(vPane*260.)*.1031); h+=dot(h,h.yzx+33.33);
+      float grain=fract((h.x+h.y)*h.z);
+      float rim=abs(vPane.z)*.37 + sin(vPane.x*26.)*.014;
+      float frost=uFrost*(1.-smoothstep(.785,.895,vPane.y-rim+.066*grain));
+      diffuseColor.rgb+=vec3(.57,.59,.63)*frost;
+      diffuseColor.a=min(.95,diffuseColor.a+grain*.08+frost*.4);`,
+      )
+        .replace(
+          '#include <opaque_fragment>',
+          `
+        outgoingLight-=reflectedLight.directSpecular*.91*uFrost;
+        #include <opaque_fragment>`,
+        );
+  };
   clear.opacity = 0.07;
   clear.envMapIntensity = 0.5;
   let seen = null; // изнутри стекло почти не видно
@@ -59,12 +85,6 @@ export function makeAutos({ scene, world, fx, list, thaw, near: NEAR = 12 }) {
       side: THREE.DoubleSide,
     }),
     charI = new THREE.MeshStandardMaterial({ color: '#0d0b0a', roughness: 1, side: THREE.DoubleSide });
-  const m4 = new THREE.Matrix4(),
-    qt = new THREE.Quaternion(),
-    Yax = new V3(0, 1, 0),
-    col = new THREE.Color(),
-    zero = new THREE.Matrix4().makeScale(0, 0, 0),
-    tmp = new V3();
   const cars = list.map((c, id) => {
     const S = SPECS[c.type],
       o = {
@@ -136,51 +156,8 @@ export function makeAutos({ scene, world, fx, list, thaw, near: NEAR = 12 }) {
     return [dx * s + dz * c, -dx * c + dz * s];
   };
 
-  // пачки
-  const tilt = new THREE.Quaternion(), batch = {};
-  for (const t of new Set(list.map((c) => c.type))) {
-    const mine = cars.filter((o) => o.type === t),
-      g = G(t),
-      mats = [
-        carPaint('#fff', t === 'uaz' || t === 'med' ? { dirt: 0.1, snow: 0.35, wb: 1 } : { dirt: 0.75, snow: 0.75 }),
-        glassFar,
-        det,
-        lamp.off,
-      ];
-    batch[t] = [g.paint, g.glass, g.whole, g.lights].map((q, i) => {
-      const im = new THREE.InstancedMesh(q, mats[i], mine.length);
-      im.userData.live = true;
-      im.castShadow = i === 0;
-      scene.add(im);
-      return im;
-    });
-    mine.forEach((o, i) => {
-      o.slot = i;
-      batch[t][0].setColorAt(i, col.set(o.color));
-      place(o);
-    });
-    for (const im of batch[t]) {
-      im.computeBoundingSphere();
-      im.frustumCulled = !mine.some((o) => o.flow);
-    }
-  }
-  function place(o, hide) {
-    {
-      const [gx, gz] = world.grad(o.pos.x, o.pos.z, 1.2);
-      m4.compose(
-        o.pos,
-        qt.setFromAxisAngle(Yax, o.a - Math.PI / 2).premultiply(
-          tilt.setFromUnitVectors(Yax, tmp.set(-gx, 1, -gz).normalize()),
-        ),
-        tmp.set(1, 1, 1),
-      );
-    }
-    for (const [i, im] of batch[o.type].entries()) {
-      im.setMatrixAt(o.slot, hide || (o.wreck && i === 1) ? zero : m4);
-      im.instanceMatrix.needsUpdate = true;
-      if (!hide && !o.flow && im.boundingSphere) im.computeBoundingSphere();
-    }
-  }
+  const batches = makeBatches({ scene, world, cars, geometry: G, glass: glassFar, details: det, lights: lamp.off });
+  const { place } = batches;
 
   function promote(o) {
     if (o.live) return;
@@ -212,6 +189,10 @@ export function makeAutos({ scene, world, fx, list, thaw, near: NEAR = 12 }) {
     l.salon = add(g.inside, o.wreck ? charI : inMat);
     if (o.dent) l.salon.scale.z = 0.9;
     l.lights = add(g.lights, o.wreck ? charI : o.tag === 'black' ? lamp.on : lamp.off);
+    if (!o.wreck) {
+      const parts = fittings(o);
+      if (parts) l.optics = add(parts.geometry, parts.material);
+    }
     for (const q of g.panes) {
       const e = add(q.geo, glass);
       e.renderOrder = 2;
@@ -250,7 +231,6 @@ export function makeAutos({ scene, world, fx, list, thaw, near: NEAR = 12 }) {
       max: o.S.max || (o.type === 'lada' || o.type === 'wagon' ? 17 : 21),
       fast: o.S.fast || (o.type === 'audi' ? 29 : 25),
     };
-    place(o, true);
     pose(o, 1);
     scene.add(root);
   }
@@ -486,6 +466,7 @@ export function makeAutos({ scene, world, fx, list, thaw, near: NEAR = 12 }) {
       if (o.mat) o.mat.userData.u.uChar.value = Math.max(o.mat.userData.u.uChar.value, k);
     },
     wreck(o) {
+      if (o.live?.optics) o.live.optics.visible = false;
       const g = G(o.type);
       for (const q of g.panes) {
         o.broken.add(q.id);
@@ -493,8 +474,8 @@ export function makeAutos({ scene, world, fx, list, thaw, near: NEAR = 12 }) {
       }
       o.open = true;
       o.st = 0;
-      batch[o.type][0].setColorAt(o.slot, col.set('#120f0d'));
-      batch[o.type][0].instanceColor.needsUpdate = true;
+      o.paintColor.set('#120f0d');
+      o.dirty = true;
       if (o.live) {
         o.mat.userData.u.uChar.value = 1;
         o.live.detail.material = charD;
@@ -528,8 +509,7 @@ export function makeAutos({ scene, world, fx, list, thaw, near: NEAR = 12 }) {
       o.pos.copy(o.home);
       o.a = o.a0;
       o.pos.y = world.height(o.pos.x, o.pos.z, o.pos.y + 1);
-      batch[o.type][0].setColorAt(o.slot, col.set(o.color));
-      batch[o.type][0].instanceColor.needsUpdate = true;
+      o.paintColor.set(o.color);
       place(o);
       seat(o);
     },
@@ -540,7 +520,9 @@ export function makeAutos({ scene, world, fx, list, thaw, near: NEAR = 12 }) {
     set env(e) {
       env.value = e;
       for (const o of cars) if (o.mat) o.mat.envMap = e;
+      batches.environment(e);
       glass.envMap = e;
+      glassFar.envMap = e;
     },
     // руль: возвращает скорость для камеры и звука
     drive(o, dt, f, st, run, p, brake) {
@@ -560,9 +542,8 @@ export function makeAutos({ scene, world, fx, list, thaw, near: NEAR = 12 }) {
       o.live.paint.castShadow = false;
       api.shadows();
     },
-    show(v) {
-      for (const L of Object.values(batch)) for (const m of L) m.visible = v;
-    },
+    hide: batches.hide,
+    draw: batches.draw,
     // место в салоне: водитель, рядом, сзади слева и справа
     seatK(o, k) {
       if (!k) return o.K;

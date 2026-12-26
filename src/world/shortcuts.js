@@ -1,4 +1,4 @@
-import { inside } from './collision.js';
+import { bounds, inside, nearby } from './collision.js';
 
 // Тропинки, которых нет на карте, но которые протаптывают ноги: вокруг торцов домов,
 // от конца каждой оборванной дорожки до ближайшей другой, напрямик к ларькам и лавкам.
@@ -18,7 +18,8 @@ const nearest = (line, x, z) => {
 
 export function findShortcuts(D, places = []) {
   const near = (p) => Math.abs(p[0]) < ROOM && Math.abs(p[1]) < ROOM;
-  const houses = D.buildings.filter((b) => b.p.some(near));
+  const houses = D.buildings.filter((b) => b.p.some(near)).map((b) => ({ ...b, box: bounds(b.p) }));
+  const probes = [[0, 0], [1.1, 0], [-1.1, 0], [0, 1.1], [0, -1.1]];
   const cross = (a, b, c, d) => {
     const side = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
     return side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
@@ -29,7 +30,8 @@ export function findShortcuts(D, places = []) {
     for (let i = 0; i <= n; i++) {
       const x = a[0] + ((b[0] - a[0]) * i) / n, z = a[1] + ((b[1] - a[1]) * i) / n;
       for (const h of houses) {
-        for (const [dx, dz] of [[0, 0], [1.1, 0], [-1.1, 0], [0, 1.1], [0, -1.1]]) {
+        if (!nearby(h.box, x, z, 1.1)) continue;
+        for (const [dx, dz] of probes) {
           if (inside(x + dx, z + dz, h.p)) return true;
         }
       }
@@ -37,6 +39,7 @@ export function findShortcuts(D, places = []) {
     return false;
   };
   const lines = D.roads.map((r) => r.p), made = [];
+  const extents = new Map(lines.map((p) => [p, bounds(p)]));
   const add = (p) => {
     // чуть изгибаем: по линейке никто не ходит
     const o = [p[0]];
@@ -51,11 +54,14 @@ export function findShortcuts(D, places = []) {
     }
     const line = o.map((q) => q.map((v) => Math.round(v * 10) / 10));
     lines.push(line);
+    extents.set(line, bounds(line));
     made.push({ k: 'path', p: line, trodden: true });
   };
   // от точки до ближайших дорожек, до двух штук в разные стороны
   const reach = (p, count, own = null) => {
-    const list = lines.filter((l) => l !== own).map((l) => nearest(l, ...p)).sort((a, b) => a[0] - b[0]);
+    const list = lines.filter((l) => l !== own && nearby(extents.get(l), p[0], p[1], REACH)).map((l) =>
+      nearest(l, ...p)
+    ).sort((a, b) => a[0] - b[0]);
     if (!list.length || (count === 1 && list[0][0] < 2.5)) return;
     const taken = [];
     for (const [d, x, z] of list) {

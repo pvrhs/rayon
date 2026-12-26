@@ -1,5 +1,8 @@
+import { asset } from '../core/assets.js';
+import { asphalt, snow } from './pavement.js';
+import { bark, pine, spruce, twigs } from './foliage.js';
 import * as THREE from 'three';
-import { canvas, clamp, dataTex, halve, lerp, normalTex, rng, smooth, tex, tileNoise } from '../core/utils.js';
+import { canvas, clamp, dataTex, halve, normalTex, rng, smooth, tex, tileNoise } from '../core/utils.js';
 
 // каменная крошка: тысячи мелких камней на растворе
 function pebble() {
@@ -54,103 +57,6 @@ function fromHeight(S, fn, strength, h) {
 }
 
 // старый слежавшийся снег: ноздреватый, с сором и следами
-function snow() {
-  const S = 1024,
-    r = rng(5),
-    big = tileNoise(S, 5, 5, 21),
-    fine = tileNoise(S, 64, 3, 22, 0.7),
-    dirt = tileNoise(S, 9, 5, 23, 0.6);
-  const h = new Float32Array(S * S);
-  for (let i = 0; i < h.length; i++) h[i] = big[i] * 1.6 + fine[i] * 0.34;
-  // вмятины от ног: 4 м на тайл
-  for (let i = 0; i < 46; i++) {
-    const cx = r() * S, cy = r() * S, a = r() * 6.28, L = 36, W = 14, ca = Math.cos(a), sa = Math.sin(a);
-    for (let y = -L; y <= L; y++) {
-      for (let x = -L; x <= L; x++) {
-        const u = (x * ca + y * sa) / L, v = (-x * sa + y * ca) / W, q = u * u + v * v;
-        if (q > 1.5) continue;
-        const j = ((Math.floor(cy + y) + S) % S) * S + ((Math.floor(cx + x) + S) % S);
-        h[j] -= 0.3 * smooth(1, 0.55, q) - 0.06 * smooth(1.5, 1.1, q) * smooth(0.9, 1.1, q);
-      }
-    }
-  }
-  const t = fromHeight(
-    S,
-    (i) => {
-      const cav = clamp((h[i] - 0.98) * 1.1, -0.5, 0.4), d = smooth(0.5, 0.78, dirt[i]) * 0.3 + (fine[i] - 0.5) * 0.16;
-      const v = 212 + cav * 62 - d * 95;
-      return [v * lerp(1, 0.965, d * 2), v * lerp(1.002, 0.95, d * 2), v * lerp(1.008, 0.9, d * 2)];
-    },
-    5,
-    h,
-  );
-  const g = t.g;
-  for (let i = 0; i < 520; i++) { // листья, веточки, песок
-    g.fillStyle = r.pick(['rgba(60,48,36,.7)', 'rgba(82,68,50,.6)', 'rgba(40,36,32,.65)']);
-    g.save();
-    g.translate(r() * S, r() * S);
-    g.rotate(r() * 6.3);
-    if (r() < 0.2) g.fillRect(0, 0, r.range(8, 34), 1.4);
-    else g.fillRect(0, 0, r.range(1, 4), r.range(1, 3));
-    g.restore();
-  }
-  return { map: tex(t.c), nrm: t.nrm };
-}
-
-// асфальт: битум и настоящий щебень, камень к камню. Тайл 2,4 м
-function asphalt() {
-  const S = 1024, [c, g] = canvas(S), r = rng(33), fine = tileNoise(S, 128, 3, 31, 0.8), H = canvas(S), k = H[1];
-  g.fillStyle = '#343230';
-  g.fillRect(0, 0, S, S);
-  k.fillStyle = '#383838';
-  k.fillRect(0, 0, S, S);
-  const tones = [
-    '#5b5854',
-    '#6a6762',
-    '#4c4a47',
-    '#77736c',
-    '#625a51',
-    '#56524d',
-    '#827d75',
-    '#494643',
-    '#6f6257',
-    '#5e5d5c',
-  ];
-  for (let i = 0; i < 30000; i++) {
-    const x = r() * S,
-      y = r() * S,
-      a = r.range(1.1, 1) + r() * r() * 3.2,
-      b = a * r.range(0.55, 1),
-      t = r() * 3.14,
-      v = 90 + r() * 150 | 0,
-      q = r.pick(tones);
-    for (const dx of x < 6 ? [0, S] : x > S - 6 ? [0, -S] : [0]) {
-      for (
-        const dy of y < 6 ? [0, S] : y > S - 6 ? [0, -S] : [0]
-      ) {
-        g.fillStyle = q;
-        g.beginPath();
-        g.ellipse(x + dx, y + dy, a, b, t, 0, 7);
-        g.fill();
-        k.fillStyle = `rgb(${v},${v},${v})`;
-        k.beginPath();
-        k.ellipse(x + dx, y + dy, a, b, t, 0, 7);
-        k.fill();
-      }
-    }
-  }
-  for (let i = 0; i < 260; i++) {
-    g.fillStyle = r.pick(['#a39d93', '#96897a', '#b1aca3']);
-    g.beginPath();
-    g.ellipse(r() * S, r() * S, r.range(1, 2.6), r.range(0.8, 2), r() * 3, 0, 7);
-    g.fill();
-  }
-  const d = k.getImageData(0, 0, S, S).data, h = new Float32Array(S * S);
-  for (let i = 0; i < h.length; i++) h[i] = d[i * 4] / 255 * 0.7 + fine[i] * 0.3;
-  return { map: tex(c, { aniso: 16 }), nrm: normalTex(h, S, 1.7) };
-}
-
-// износ дорог на 22 м: R трещины, G заплаты, B масло и грязь
 function wear() {
   const S = 2048, [c, g] = canvas(S), r = rng(35), P = S / 22;
   g.fillStyle = '#000';
@@ -395,103 +301,6 @@ function brick() {
   return { map: tex(c), nrm: normalTex(h, S, 1.6) };
 }
 
-function bark() {
-  const [c, g] = canvas(256, 1024), r = rng(61);
-  g.fillStyle = '#c9c6bf';
-  g.fillRect(0, 0, 256, 1024);
-  for (let i = 0; i < 900; i++) {
-    g.fillStyle = `rgba(${r.pick(['120,112,102', '235,232,226', '165,150,135'])},.22)`;
-    g.fillRect(r() * 256, r() * 1024, r.range(14, 90), r.range(1, 5));
-  }
-  for (let i = 0; i < 170; i++) {
-    g.fillStyle = 'rgba(38,33,30,.85)';
-    g.fillRect(r() * 256, r() * 1024, r.range(8, 46), r.range(1.5, 4));
-  }
-  for (let i = 0; i < 26; i++) { // чёрные ромбы под ветками
-    const x = r() * 256, y = r() * 1024, w = r.range(12, 34), h = r.range(5, 15);
-    for (let k = 0; k < 14; k++) {
-      g.fillStyle = `rgba(30,27,25,${r.range(0.25, 0.7)})`;
-      const q = r.range(-1, 1);
-      g.fillRect(x + q * w - w * 0.2, y - (1 - Math.abs(q)) * h + r.range(0, h), w * r.range(0.25, 0.6), r.range(2, 6));
-    }
-  }
-  return tex(c);
-}
-
-// плакучие берёзовые прутья на прозрачной карточке
-function twigs() {
-  const S = 512, [c, g] = canvas(S), r = rng(71);
-  g.lineCap = 'round';
-  const grow = (x, y, a, len, w, depth) => {
-    const n = Math.max(4, Math.floor(len / 14));
-    for (let i = 0; i < n; i++) {
-      const nx = x + Math.cos(a) * 14, ny = y + Math.sin(a) * 14;
-      g.lineWidth = Math.max(0.55, w * (1 - (i / n) * 0.7));
-      g.strokeStyle = `rgba(${r.pick(['74,62,57', '88,74,67', '62,53,49'])},.95)`;
-      g.beginPath();
-      g.moveTo(x, y);
-      g.lineTo(nx, ny);
-      g.stroke();
-      x = nx;
-      y = ny;
-      a += (Math.PI / 2 - a) * 0.055 + r.range(-0.09, 0.09);
-      if (depth > 0 && r() < 0.42) {
-        grow(x, y, a + r.sign() * r.range(0.3, 0.8), len * r.range(0.3, 0.6), w * 0.6, depth - 1);
-      }
-    }
-  };
-  for (let i = 0; i < 5; i++) {
-    grow(256 + r.range(-10, 10), 8, Math.PI / 2 + (i - 2) * 0.46 + r.range(-0.12, 0.12), r.range(280, 430), 2.2, 2);
-  }
-  return tex(c, { repeat: false });
-}
-
-// еловая лапа: слева ствол, вправо кончик
-function spruce() {
-  const W = 512, H = 256, [c, g] = canvas(W, H), r = rng(81);
-  const needle = (x, y, a, l) => {
-    g.strokeStyle = r.pick(['#1c231d', '#232c23', '#182019', '#2a3428', '#20291f']);
-    g.lineWidth = r.range(1.6, 2.8);
-    g.beginPath();
-    g.moveTo(x, y);
-    g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l);
-    g.stroke();
-  };
-  const spray = (x, y, a, len) => {
-    for (let d = 0; d < len; d += 2.2) {
-      const px = x + Math.cos(a) * d, py = y + Math.sin(a) * d, l = r.range(7, 13);
-      needle(px, py, a + r.range(0.4, 0.9), l);
-      needle(px, py, a - r.range(0.4, 0.9), l);
-    }
-  };
-  for (let i = 0; i < 46; i++) {
-    const t = i / 46, x = 6 + t * 470, y = H / 2 + r.range(-4, 4), L = (1 - t * 0.75) * r.range(70, 128);
-    spray(x, y, 0.95 + r.range(-0.25, 0.2), L);
-    spray(x, y, -0.95 + r.range(-0.2, 0.25), L);
-  }
-  spray(0, H / 2, 0, W - 16);
-  g.globalCompositeOperation = 'source-atop'; // остатки снега
-  for (let i = 0; i < 34; i++) {
-    g.fillStyle = `rgba(178,184,188,${r.range(0.1, 0.42)})`;
-    g.beginPath();
-    g.ellipse(r() * W, H / 2 + r.range(-60, 60), r.range(5, 24), r.range(2, 7), r.range(-0.5, 0.5), 0, 7);
-    g.fill();
-  }
-  // под прозрачными местами тоже тёмная хвоя, чтобы не было светлых ореолов
-  const im = g.getImageData(0, 0, W, H);
-  for (let i = 0; i < im.data.length; i += 4) {
-    if (im.data[i + 3] < 8) {
-      im.data[i] = 30;
-      im.data[i + 1] = 38;
-      im.data[i + 2] = 31;
-      im.data[i + 3] = 1;
-    }
-  }
-  g.putImageData(im, 0, 0);
-  return tex(c, { repeat: false });
-}
-
-// 16 вариантов того, что видно за стеклом. 0..7 окна, 8..9 свет, 10 чёрная ролета, 11 лестница, 12..15 лоджии
 function rooms() {
   const T = 512, [c, g] = canvas(T * 4), r = rng(91);
   const grad = (x0, y0, x1, y1, ...st) => {
@@ -693,41 +502,18 @@ function grass() {
 }
 
 // сосновая хвоя: пучки
-function pine() {
-  const S = 512, [c, g] = canvas(S), r = rng(111);
-  for (let i = 0; i < 95; i++) {
-    const a = r() * 6.28, q = Math.sqrt(r()) * 190, x = 256 + Math.cos(a) * q, y = 256 + Math.sin(a) * q * 0.72;
-    g.strokeStyle = 'rgba(58,44,34,.9)';
-    g.lineWidth = 3;
-    g.beginPath();
-    g.moveTo(256, 330);
-    g.lineTo(x, y);
-    g.stroke();
-    for (let k = 0; k < 44; k++) {
-      const b = r() * 6.28, l = r.range(16, 44);
-      g.strokeStyle = r.pick(['#26302a', '#2f3b30', '#36432f', '#1f2822', '#414c3a']);
-      g.lineWidth = r.range(1.2, 2.4);
-      g.beginPath();
-      g.moveTo(x, y);
-      g.lineTo(x + Math.cos(b) * l, y + Math.sin(b) * l * 0.8);
-      g.stroke();
-    }
+async function facadeMap(name, repeat) {
+  const im = new Image();
+  im.src = asset('facades/' + name + '.webp');
+  try {
+    await im.decode();
+    return tex(im, { repeat, aniso: 4 });
+  } catch {
+    return null;
   }
-  const im = g.getImageData(0, 0, S, S);
-  for (let i = 0; i < im.data.length; i += 4) {
-    if (im.data[i + 3] < 8) {
-      im.data[i] = 36;
-      im.data[i + 1] = 44;
-      im.data[i + 2] = 37;
-      im.data[i + 3] = 1;
-    }
-  }
-  g.putImageData(im, 0, 0);
-  return tex(c, { repeat: false });
 }
-
-// lite: телефон, крупные картинки вдвое меньше
-export function makeTextures(lite) {
+export const facades = Promise.all([facadeMap('plaster', true), facadeMap('windows', false)]);
+export function makeTextures(lite, [plaster, panes]) {
   const q = (o) => {
     if (lite) { for (const t of o.isTexture ? [o] : Object.values(o)) if (t?.isTexture) halve(t); }
     return o;
@@ -758,7 +544,8 @@ export function makeTextures(lite) {
     wear: q(wear()),
     paver: q(paver()),
     lawn: q(lawnTex()),
-    rooms: q(rooms()),
+    plaster,
+    rooms: panes || q(rooms()),
     steam: q(steam()),
   };
 }

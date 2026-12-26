@@ -513,6 +513,7 @@ export function makeNet({ scene, T, life, autos, me, onCount, onMic, onEvent, sa
         }
         const cd = Math.hypot(cam.x - o.x, cam.z - o.z);
         H.visible = cd < 170 && (cd > 1.6 || net.live()) && Math.abs(cam.y - o.y) < 45;
+        o.hero.viewDistance = H.visible ? cd : Infinity;
         if (seat && veh) { /* пассажира ставим ниже, когда машина уже на месте */ }
         else if (veh?.car && (life.ride !== veh || life.seat)) {
           veh.by = o;

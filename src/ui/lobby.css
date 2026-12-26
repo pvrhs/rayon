@@ -1,0 +1,122 @@
+#start {
+  z-index: 2;
+}
+#start:not(.off) ~ #pad {
+  display: none;
+}
+#net {
+  position: fixed;
+  left: clamp(24px, 6vw, 84px);
+  top: 20px;
+  z-index: 3;
+  font-size: 13px;
+  color: #cfd3d4;
+  text-shadow: 0 1px 5px #000;
+  pointer-events: none;
+}
+#mic {
+  position: fixed;
+  right: 18px;
+  top: 56px;
+  z-index: 3;
+  border: 1px solid rgba(255,255,255,.28);
+  background: rgba(10,11,12,.55);
+  color: #e3e6e6;
+  font: inherit;
+  font-size: 13px;
+  padding: 6px 12px;
+  border-radius: 3px;
+  cursor: pointer;
+}
+#mic[aria-pressed=true] {
+  background: #a5261f;
+  border-color: #a5261f;
+  color: #fff;
+}
+#who {
+  position: fixed;
+  right: clamp(24px, 6vw, 84px);
+  bottom: clamp(44px, 8vh, 74px);
+  z-index: 3;
+  width: 300px;
+  display: grid;
+  gap: 12px;
+  transition: opacity .4s;
+}
+#start.off ~ #who {
+  opacity: 0;
+  pointer-events: none;
+  visibility: hidden;
+}
+#all {
+  display: block;
+  padding: 12px 14px;
+  border-radius: 3px;
+  background: #e0b45c;
+  color: #14110a;
+  font-size: 17px;
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+}
+#all[hidden] {
+  display: none;
+}
+#all:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+#who input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid rgba(255,255,255,.28);
+  border-radius: 3px;
+  background: rgba(10,11,12,.55);
+  color: #eceeee;
+  font: inherit;
+  font-size: 16px;
+}
+#who input::placeholder {
+  color: #a9aeb0;
+}
+#who [data-season] {
+  display: flex;
+  gap: 6px;
+}
+#who [data-season] button {
+  flex: 1;
+  padding: 6px 4px;
+}
+#who [data-season] button[aria-pressed=true] {
+  background: #e6e8e8;
+  color: #111;
+}
+#who button {
+  border: 1px solid rgba(255,255,255,.28);
+  border-radius: 3px;
+  background: rgba(10,11,12,.55);
+  color: #e3e6e6;
+  font: inherit;
+  font-size: 14px;
+  padding: 6px 11px;
+  cursor: pointer;
+}
+#who #toSet {
+  padding: 9px;
+  font-size: 15px;
+}
+#who [hidden] {
+  display: none;
+}
+#who #toEdit {
+  padding: 11px;
+  font-size: 16px;
+  font-weight: 600;
+}
+#who button:focus-visible,
+#who input:focus-visible,
+#mic:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}

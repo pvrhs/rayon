@@ -19,9 +19,10 @@ export function buildSky(scene, T) {
       'varying vec3 d; void main() { d = normalize(position); vec4 p = projectionMatrix * mat4(mat3(modelViewMatrix)) * vec4(position, 1.); gl_Position = p.xyww; }',
     fragmentShader: `varying vec3 d; uniform sampler2D tN; uniform vec3 uF, uTop; uniform float uT, uCl;
       void main() { vec3 v = normalize(d); vec2 p = v.xz / (max(v.y, 0.) + .28);
-        float n = texture2D(tN, p * .11 + uT * .0011).r * .6 + texture2D(tN, p * .23 - uT * .0008).g * .4;
+        float n=texture2D(tN,p*.12+uT*.0011).r*.52+texture2D(tN,p*.32-uT*.0008).g*.29+
+          texture2D(tN,p*.49+uT*.0009).g*.14+texture2D(tN,p*.89+uT*.0007).b*.05;
         float h = smoothstep(.02, .55, v.y);
-        vec3 grey = uF * mix(1., mix(.80, 1.14, smoothstep(.25, .75, n)), h), blue = mix(mix(uF, uTop * mix(1.05, .72, v.y), h), vec3(.80, .81, .82) * mix(.86, 1.05, n), smoothstep(.62 - uCl * .3, .82 - uCl * .22, n) * h);
+        vec3 grey = mix(uF*1.11,uTop*mix(.61,1.30,smoothstep(.19,.75,n)),h), blue = mix(mix(uF, uTop * mix(1.05, .72, v.y), h), vec3(.80, .81, .82) * mix(.86, 1.05, n), smoothstep(.62 - uCl * .3, .82 - uCl * .22, n) * h);
         gl_FragColor = vec4(mix(blue, grey, step(.99, uCl)), 1.); }`,
   });
   const s = new THREE.Mesh(new THREE.SphereGeometry(500, 32, 20), m);
@@ -330,7 +331,7 @@ export function crows(scene, spots, ground) {
 
 // снег, пух, листья в воздухе: точки вокруг камеры, всё считает видеокарта
 export function weather(scene) {
-  const N = 1500, g = new THREE.BufferGeometry(), a = new Float32Array(N * 3), r = rng(909);
+  const N = 4250, g = new THREE.BufferGeometry(), a = new Float32Array(N * 3), r = rng(909);
   for (let i = 0; i < N * 3; i++) a[i] = r();
   g.setAttribute('position', new THREE.BufferAttribute(a, 3));
   const m = new THREE.ShaderMaterial({
@@ -349,9 +350,9 @@ export function weather(scene) {
     },
     vertexShader:
       `uniform float uT, uV, uS, uSw, uPx; varying float vH, vR; void main() { vec3 B = vec3(34., 16., 34.), p = position * B; float h = fract(position.x * 57.3 + position.z * 13.7); p.y -= uT * uV * (.7 + h * .6); p.x += sin(uT * (.5 + h) + h * 40.) * uSw + uT * .35; p.z += cos(uT * (.4 + h * .8) + h * 23.) * uSw;
-      p = mod(p - cameraPosition + B * .5, B) - B * .5; vec4 v = viewMatrix * vec4(p + cameraPosition, 1.); vH = h; vR = uT * (1. + h * 3.) + h * 6.; gl_Position = projectionMatrix * v; gl_PointSize = uS * uPx * (.6 + h * .7) / max(.5, -v.z) * step(.6, -v.z); }`,
+      p = mod(p - cameraPosition + B * .5, B) - B * .5; vec4 v = viewMatrix * vec4(p + cameraPosition, 1.); vH = h; vR = uT * (1. + h * 3.) + h * 6.; gl_Position = projectionMatrix * v; gl_PointSize = clamp(uS*uPx*(.59+h*.65)/max(.5,-v.z),1.25,15.)*step(.6,-v.z); }`,
     fragmentShader:
-      `uniform float uL, uAl; uniform vec3 uA, uB; varying float vH, vR; void main() { vec2 q = gl_PointCoord - .5; if (uL > .5) { float c = cos(vR), s = sin(vR); q = mat2(c, -s, s, c) * q; q.x /= max(.18, abs(sin(vR * 1.7))); if (length(q * vec2(1.7, 1.)) > .46) discard; gl_FragColor = vec4(mix(uA, uB, vH) * .8, 1.); return; } float a = smoothstep(.5, .12, length(q)) * uAl; gl_FragColor = vec4(uA, a); }`,
+      `uniform float uL, uAl; uniform vec3 uA, uB; varying float vH, vR; void main() { vec2 q = gl_PointCoord - .5; if (uL > .5) { float c = cos(vR), s = sin(vR); q = mat2(c, -s, s, c) * q; q.x /= max(.18, abs(sin(vR * 1.7))); if (length(q * vec2(1.7, 1.)) > .46) discard; gl_FragColor = vec4(mix(uA, uB, vH) * .8, 1.); return; } float a=(1.-smoothstep(.11,.5,length(q)))*uAl*(.62+vH*.38); gl_FragColor = vec4(uA, a); }`,
   });
   const o = new THREE.Points(g, m);
   o.frustumCulled = false;
@@ -360,7 +361,7 @@ export function weather(scene) {
   const u = m.uniforms;
   S.on((q, k) => {
     const c = {
-      winter: [900, 0.85, 0.016, 0.35, 0, '#d8dcde', 0.85],
+      winter: [4250, 0.74, 0.022, 0.41, 0, '#f2f4f6', 0.94],
       spring: [60, 0.12, 0.012, 0.8, 0, '#dcdcd2', 0.5],
       summer: [150, 0.16, 0.03, 0.9, 0, '#e6e6de', 0.8],
       autumn: [70, 0.9, 0.1, 1.1, 1, '#d8982c', 1],
