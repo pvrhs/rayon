@@ -1,0 +1,4 @@
+node_modules/
+.DS_Store
+# картинки живут внутри index.html, их достаёт tools/images.js
+assets/
