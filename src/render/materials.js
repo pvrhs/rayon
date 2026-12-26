@@ -52,6 +52,7 @@ export function makeMaterials(T) {
     patch(new THREE.MeshStandardMaterial({ roughness: 1 }), {
       ...U(plaster ? T.concrete : T.pebble, plaster ? 2.6 : 1.25),
       uSeam: { value: new THREE.Color(LOOK.seam) },
+      tRoughcast: { value: T.plaster || T.pebble.map },
     }, {
       vhead:
         'attribute vec2 aP; attribute vec2 aS; attribute vec4 aO; attribute float aRev; varying vec2 vP; varying vec2 vS; varying vec4 vO; varying float vRev; varying float vSeed;\n',
@@ -60,7 +61,7 @@ export function makeMaterials(T) {
         vSeed = fract(sin(dot(instanceMatrix[3].xyz, vec3(12.98, 78.23, 37.71))) * 4375.5);
       #endif`,
       fhead:
-        'varying vec2 vP; varying vec2 vS; varying vec4 vO; varying float vRev; varying float vSeed; uniform vec3 uSeam;',
+        'varying vec2 vP; varying vec2 vS; varying vec4 vO; varying float vRev; varying float vSeed; uniform vec3 uSeam; uniform sampler2D tRoughcast;',
       color: `
       vec2 uv = wuv();
       float n1 = texture2D(tN, uv * .035).r, n2 = texture2D(tN, uv * .21).g, n3 = texture2D(tN, uv * 1.1).b;
@@ -89,6 +90,17 @@ export function makeMaterials(T) {
       }
       c = mix(c, vec3(.44, .43, .41) * mix(.6, 1.1, n3), vRev * .85);
       c *= mix(.72, 1., smoothstep(.3, 3.4, vW.y));
+      vec3 grit=texture2D(tRoughcast,uv*.45+vec2(vSeed*.65)).rgb;
+      float wear=texture2D(tN,uv*vec2(.91,.065)).g;
+      float splash=1.-smoothstep(.15,.55+n3*1.14,vW.y);
+      c*=mix(vec3(1.),grit*2.50,.50);
+      c*=1.-.24*smoothstep(.57,.86,wear)*n1;
+      c*=mix(.67,1.,smoothstep(.23,3.8,vW.y));
+      c=mix(c,c*vec3(.58,.52,.46),splash*(.4+.55*n2));
+      if (vO.z>vO.x) {
+        float e=clamp(min(min(vO.z-vP.x,vP.x-vO.x),min(vO.w-vP.y,vP.y-vO.y)),0.,1.);
+        c*=1.-.26*smoothstep(.01,.12,e)*vRev;
+      }
       diffuseColor.rgb = c;`,
       normal: `normal = bumpN(normal, wuv() / uScale + vSeed * vec2(7.31, 3.17), ${
         plaster ? '.3' : '.85'
@@ -190,12 +202,15 @@ export function makeMaterials(T) {
         vec2 t = vec2(mod(vT, 4.), floor(vT / 4. + .001));
         vec2 u = clamp(vU, .004, .996); if (vSeed > .5) u.x = 1. - u.x;
         vec2 uv = vec2((t.x + u.x) * .25, 1. - (t.y + 1. - u.y) * .25);
-        vec3 c = texture2D(tR, uv).rgb * .62;
+        vec3 c = texture2D(tR, uv).rgb * (.46 + .41*vSeed);
+        vec2 rim=min(vU,1.-vU);
+        float reveal=1.-smoothstep(.01,.068,min(rim.x,rim.y));
+        c*=1.-.42*reveal;
         vec3 V = normalize(vW - cameraPosition), N = normalize(vWN + vec3(sin(vW.y * 2.3 + vSeed * 40.), cos(vW.x * 1.7 + vW.z * 1.7 + vSeed * 30.), 0.) * .018);
         vec3 R = reflect(V, N);
         float f = .07 + .93 * pow(1. - clamp(-dot(V, N), 0., 1.), 4.);
         float tree = smoothstep(.02, .34, R.y + sin(vW.x * 3. + vW.y * 5. + vSeed * 9.) * .04);
-        c = mix(c, mix(vec3(.10, .105, .11), uSky, tree), clamp(f + .10 * tree, 0., 1.));
+        c = mix(c, mix(vec3(.10, .105, .11), uSky, tree), clamp(f + .14 * tree + .05*reveal, 0., .86));
         ${
         frame
           ? `

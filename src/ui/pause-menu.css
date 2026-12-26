@@ -1,0 +1,442 @@
+:root {
+  --hb: 118px;
+}
+#hub {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: var(--hb);
+  z-index: 8;
+  box-sizing: border-box;
+  padding: calc(var(--st) + 14px) calc(var(--sr) + clamp(16px, 5vw, 72px)) 0 calc(var(--sl) + clamp(16px, 5vw, 72px));
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background: rgba(8,9,10,.86);
+  color: #eceeee;
+}
+#hub[hidden],
+.pane[hidden],
+#wheel[hidden] {
+  display: none;
+}
+#hub .head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+#hub h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: -.02em;
+}
+#hub p {
+  margin: 0;
+  font-size: 15px;
+}
+#hub .x {
+  border: 1px solid rgba(255,255,255,.35);
+  border-radius: 3px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  padding: 5px 11px;
+  cursor: pointer;
+}
+#hub nav {
+  display: flex;
+  gap: 3px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+#hub nav button {
+  flex: 1 0 auto;
+  height: 40px;
+  padding: 0 14px;
+  border: 0;
+  border-top: 4px solid transparent;
+  background: rgba(255,255,255,.1);
+  color: #dfe3e4;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+#hub nav button:hover {
+  background: rgba(255,255,255,.18);
+}
+#hub nav button[aria-selected=true] {
+  background: #eceeee;
+  color: #101112;
+  border-top-color: #e0b45c;
+}
+#hub button:focus-visible,
+.pane button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -3px;
+}
+.hub :is(#net, #cash, #mic, #radar, #street, #war, #act, #goal, #item, #pad, #lift, #snd, #osm, #legend) {
+  visibility: hidden;
+}
+.hub #radar {
+  display: none;
+}
+.hub #map {
+  top: var(--hb);
+}
+.hub #map button {
+  display: none;
+}
+.hub #setup {
+  top: var(--hb);
+  width: min(620px, 100%);
+  padding-top: 18px;
+  padding-left: calc(var(--sl) + clamp(16px, 5vw, 72px));
+}
+.hub #setup .done {
+  display: none;
+}
+.hub #pack,
+.pane {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: var(--hb);
+  bottom: 0;
+  width: auto;
+  z-index: 5;
+  box-sizing: border-box;
+  padding: 22px calc(var(--sr) + clamp(16px, 5vw, 72px)) calc(var(--sb) + 20px) calc(var(--sl) + clamp(16px, 5vw,
+    72px));
+  background: rgba(12,13,14,.84);
+  color: #eceeee;
+}
+#pack .scroll {
+  max-width: 1180px;
+}
+@media (min-width: 860px) {
+  #pack .scroll {
+    display: grid;
+    grid-template-columns: 1.25fr 1fr;
+    gap: 44px;
+    align-content: start;
+  }
+  #pack .scroll h3:first-child {
+    margin-top: 0;
+  }
+}
+.pane {
+  display: grid;
+  grid-template-columns: minmax(280px, 1.1fr) 1fr;
+  gap: 44px;
+  color-scheme: dark;
+}
+.pane > div {
+  min-height: 0;
+  overflow-y: auto;
+  touch-action: pan-y;
+  max-width: 620px;
+}
+.pane h3 {
+  margin: 20px 0 8px;
+  font-size: 14px;
+  font-weight: 500;
+  color: #b9bebf;
+}
+.pane h3:first-child {
+  margin-top: 0;
+}
+.pane h2 {
+  margin: 0;
+  font-size: 28px;
+  line-height: 1.15;
+  letter-spacing: -.015em;
+  text-wrap: balance;
+}
+.pane p {
+  margin: 12px 0;
+  font-size: 16px;
+  line-height: 1.5;
+}
+.pane .from {
+  margin: 6px 0 0;
+  color: #b9bebf;
+  font-size: 14px;
+}
+.pane button {
+  min-height: 44px;
+  border: 0;
+  border-radius: 0;
+  background: rgba(255,255,255,.08);
+  color: inherit;
+  font: inherit;
+  font-size: 15px;
+  padding: 9px 14px;
+  cursor: pointer;
+}
+.pane button:hover {
+  background: rgba(255,255,255,.16);
+}
+.pane .list > button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin-bottom: 3px;
+  text-align: left;
+}
+.pane .list > button span {
+  flex: 1;
+}
+.pane .list i {
+  font-style: normal;
+  font-size: 13px;
+  opacity: .8;
+}
+.pane .list i.on {
+  color: #e0b45c;
+  opacity: 1;
+}
+.pane button.fin {
+  opacity: .6;
+}
+.pane button[aria-pressed=true] {
+  background: #eceeee;
+  color: #101112;
+  opacity: 1;
+}
+.pane button[aria-pressed=true] i.on {
+  color: #7a5510;
+}
+.pane .info button {
+  display: block;
+  width: min(340px, 100%);
+  margin-bottom: 6px;
+  text-align: left;
+}
+.pane .info button.go {
+  background: #e0b45c;
+  color: #14110a;
+  font-weight: 600;
+}
+.pane .bar {
+  height: 6px;
+  margin-top: 14px;
+  background: rgba(255,255,255,.16);
+}
+.pane .bar i {
+  display: block;
+  height: 100%;
+  background: #e0b45c;
+}
+.pane .seg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+.pane .rows p {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 0 3px;
+  padding: 11px 14px;
+  background: rgba(255,255,255,.08);
+}
+.pane .rows h3 {
+  display: none;
+}
+.pane .rows .loud b::after {
+  content: ' говорит';
+  font-weight: 400;
+  color: #8fd18a;
+}
+#wheel {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle, rgba(6,7,8,.15), rgba(6,7,8,.6));
+}
+#wheel > * {
+  grid-area: 1 / 1;
+}
+#wheel {
+  --w: min(560px, 88vmin);
+}
+#wheel > svg {
+  width: var(--w);
+  height: var(--w);
+}
+#wheel > svg path {
+  fill: rgba(10,11,12,.72);
+  cursor: pointer;
+}
+#wheel > svg path.on {
+  fill: rgba(236,238,238,.9);
+}
+#wheel > svg path.off {
+  fill: rgba(10,11,12,.42);
+}
+#wheel .it {
+  position: relative;
+  width: calc(var(--w) * .15);
+  height: calc(var(--w) * .15);
+  pointer-events: none;
+  transform: translate(calc(var(--x) * var(--w)), calc(var(--y) * var(--w)));
+  filter: drop-shadow(0 2px 3px rgba(0,0,0,.7));
+}
+#wheel .it.off {
+  opacity: .25;
+}
+#wheel .it :is(img, svg) {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+#wheel .it b {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  font-size: 13px;
+  color: #fff;
+  text-shadow: 0 0 4px #000, 0 1px 2px #000;
+}
+#wheel .mid {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  pointer-events: none;
+  text-align: center;
+  color: #fff;
+  text-shadow: 0 1px 6px #000;
+  max-width: calc(var(--w) * .34);
+}
+#wheel .mid strong {
+  font-size: 19px;
+  line-height: 1.15;
+}
+#wheel .mid span {
+  font-size: 15px;
+}
+#goal {
+  position: fixed;
+  left: 50%;
+  top: 20px;
+  transform: translateX(-50%);
+  z-index: 1;
+  max-width: min(560px, 70vw);
+  text-align: center;
+  font-size: 16px;
+  line-height: 1.35;
+  color: #fff;
+  text-shadow: 0 1px 4px #000, 0 0 10px rgba(0,0,0,.6);
+  pointer-events: none;
+  text-wrap: balance;
+}
+#start:not(.off) ~ #goal {
+  display: none;
+}
+.touch #goal {
+  top: calc(var(--st) + 78px);
+  font-size: 13px;
+  max-width: 40vw;
+}
+#passed {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 34%;
+  z-index: 7;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 22px;
+  background: linear-gradient(90deg, transparent, rgba(8,9,10,.78) 25%, rgba(8,9,10,.78) 75%, transparent);
+  color: #fff;
+  opacity: 0;
+  pointer-events: none;
+}
+#passed small {
+  font-size: 16px;
+  color: #e0b45c;
+}
+#passed b {
+  font-size: 38px;
+  line-height: 1.1;
+  letter-spacing: -.02em;
+  text-align: center;
+}
+#passed span {
+  font-size: 16px;
+}
+#passed.on {
+  animation: passed 4.6s both;
+}
+@keyframes passed {
+  0% {
+    opacity: 0;
+    transform: scale(1.06);
+  }
+  7%,
+  80% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@media (max-width: 760px) {
+  .pane {
+    grid-template-columns: 1fr;
+    gap: 20px;
+    overflow-y: auto;
+    align-content: start;
+  }
+  .pane > div {
+    overflow: visible;
+  }
+}
+@media (max-height: 520px) {
+  :root {
+    --hb: 92px;
+  }
+  #hub {
+    padding-top: calc(var(--st) + 8px);
+  }
+  #hub h2 {
+    font-size: 20px;
+  }
+  #hub nav button {
+    height: 38px;
+    font-size: 14px;
+  }
+  .hub #pack,
+  .pane {
+    padding-top: 14px;
+  }
+  .pane h2 {
+    font-size: 21px;
+  }
+}
+
+/* телефон на боку: карта чуть правее счёта, задание и сообщения строго под картой */
+@media (max-height: 520px) and (orientation: landscape) {
+  .touch #start.off ~ #radar {
+    margin-left: 46px;
+  }
+  .touch #start.off ~ #street {
+    margin-left: 14px;
+  }
+  .touch #start.off ~ #goal {
+    top: 128px;
+  }
+  .touch #start.off ~ #msg {
+    top: 170px;
+  }
+}

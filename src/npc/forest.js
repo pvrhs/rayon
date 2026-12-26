@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { clamp, lerp, merge, paint, rng, rod, smooth } from '../core/utils.js';
 import { rigid } from '../world/terrain.js';
 import { inside } from '../world/collision.js';
-import { FACES, PEOPLE } from '../characters/residents.js';
+import { FACES, PEOPLE } from '../characters/cast.js';
 import { makeBeast } from './animals.js';
 
 // Лес за дорогой. Чем глубже зашёл, тем темнее и гуще туман. Живут там волки, совы, зомби, оборотень и привидения.

@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { clamp, loft, merge, paint, rng, smooth, tileNoise } from '../core/utils.js';
-import { FACES, gearOf, headGeometry, personMaterial, REG, UV } from './residents.js';
+import { FACES } from './cast.js';
+import { attach, throat } from './portraits/index.js';
+import { gearOf, headGeometry, personMaterial, REG, UV } from './residents.js';
 import {
   armT,
   bareArm,
@@ -30,6 +32,7 @@ import {
   weigh,
 } from './body.js';
 import { restFist } from './grip.js';
+import { benchOutfit } from './bench-clothes.js';
 
 // Тела прохожих: те же лепка и мягкие суставы, что у героя, но грубее сетка и свои фигуры, крой и ткань
 const memo = (f, m = new Map()) => (...a) => {
@@ -68,18 +71,25 @@ const FEM = [
 ];
 const SHORT = [[0, 0.063], [0.06, 0.069], [0.14, 0.072], [0.25, 0.078]],
   LONG = [[0, 0.064], [0.08, 0.067], [0.2, 0.058], [0.3, 0.054], [0.42, 0.05], [0.53, 0.042], [0.56, 0.041]],
-  COAT = [[0, 0.069], [0.07, 0.076], [0.2, 0.071], [0.3, 0.067], [0.42, 0.063], [0.55, 0.058]];
+  COAT = [[0, 0.077], [0.072, 0.083], [0.18, 0.076], [0.27, 0.072], [0.321, 0.075], [0.385, 0.069], [0.46, 0.064], [
+    0.49,
+    0.066,
+  ], [
+    0.517,
+    0.049,
+  ], [0.554, 0.045]];
 const HEMS = { tee: 0.83, coat: 0.79, half: 0.6, dress: 0.5 };
 function garment(kind, sleeve, neck, fem, belly, puff) {
   const hem = HEMS[kind],
-    out = kind === 'coat' || kind === 'half' ? 0.011 : 0,
+    out = kind === 'coat' || kind === 'half' ? 0.014 : 0,
     A = { s: SHORT, l: LONG, c: COAT }[sleeve],
     end = sleeve === 's' ? 0.245 : 0.55,
     loose = sleeve === 'c' ? 1.25 : 1;
+  const roll = (u) => Math.exp(-u * u);
   const trunk = (x, y, z, fold) => {
     let a = tab(BODY, y, 1) + out, b = tab(BODY, y, 2) + out, c = tab(BODY, y, 3);
     if (fem) {
-      const k = kind === 'coat' && puff ? 0.45 : 1;
+      const k = out ? (puff ? 0.4 : 0.65) : 1;
       a *= 1 + (tab(FEM, y, 1) - 1) * k;
       b *= 1 + (tab(FEM, y, 2) - 1) * k;
     }
@@ -101,7 +111,19 @@ function garment(kind, sleeve, neck, fem, belly, puff) {
       d -= sk * 0.009 * Math.sin(Math.atan2(x, z) * 11 + Math.sin(y * 9)) +
         sk * 0.003 * Math.sin(Math.atan2(x, z) * 23);
     }
-    if (puff) d -= w * 0.013 * (Math.sqrt(Math.abs(Math.sin((y - hem) * Math.PI * 10))) - 0.45);
+    if (out) {
+      // Молния держит середину, ткань собирается в складки над поясом и у карманов.
+      const flank = Math.abs(x), front = smooth(0.01, 0.12, z), free = 1 - front * roll(x / 0.032);
+      const y0 = y - hem, drag = y0 - 0.062 - 0.24 * flank + 0.02 * Math.sin(x * 31 + z * 13);
+      const pocket = (flank + 0.4 * y - 0.522) / 0.014;
+      d -= 0.009 * roll((y0 - 0.061) / 0.05) - 0.009 * roll(y0 / 0.028) +
+        free *
+          (0.012 * roll(drag / 0.029) - 0.007 * roll((drag - 0.042) / 0.016) + 0.006 * roll((drag - 0.081) / 0.033));
+      d -= front * (0.005 * roll(x / 0.021) + 0.0075 * roll(pocket) * roll((y - 0.99) / 0.073));
+      if (puff) {
+        d -= w * 0.019 * (Math.sqrt(Math.abs(Math.sin((y0 + 0.009 * Math.sin(x * 17 + z * 5)) * Math.PI * 10))) - 0.43);
+      }
+    }
     return d;
   };
   return (X, y, z) => {
@@ -122,6 +144,11 @@ function garment(kind, sleeve, neck, fem, belly, puff) {
           (sleeve === 's' ? 0 : 0.004 * Math.exp(-(((t - 0.5) / 0.05) ** 2)))) * loose;
       s -= smooth(0.03, 0.12, t) * f * ridge(t * 22 + Math.sin(q) * 1.1, Math.cos(q) * 1.5 + 5, Math.sin(q) * 1.5 + 5);
       if (puff) s -= smooth(0.02, 0.1, t) * 0.01 * (Math.sqrt(Math.abs(Math.sin(t * Math.PI * 10.5))) - 0.45);
+    }
+    if (out && s < 0.045 && t > 0.12) {
+      const kink = t - 0.33 * v + 0.21 * u + 0.012 * Math.sin(28 * t + 17 * v + 9 * X);
+      s += 0.01 * roll((kink - 0.276) / 0.017) + 0.008 * roll((kink - 0.351) / 0.014) -
+        0.005 * roll((kink - 0.314) / 0.023) - 0.0065 * roll((kink - 0.446) / 0.028);
     }
     s = Math.max(s, t - end);
     d = smin(d, s, 0.032);
@@ -413,6 +440,17 @@ const topMat = memo((k, col, extra, det, seed) => {
           }
         }
       }
+      if (k === 'nylon' || k === 'leather' || k === 'camo') {
+        const elastic = 'rgba(0,0,0,.26)';
+        rect(a, 0, hem + 0.022, 0.461, 0.044, elastic);
+        for (let x = -0.22; x < 0.22; x += 0.005) line(b, [[x, hem], [x, hem + 0.04]], 0.0019, '#565656');
+        for (const s of [-1, 1]) {
+          seam(M(s, [[0.008, 1.31], [0.118, 1.306, 0.184, 1.285]]), 0.004);
+          line(a, M(s, [arm(0.535, -0.087), arm(0.535, 0.087)]), 0.051, elastic);
+          for (let u = -0.069; u < 0.07; u += 0.005) line(b, M(s, [arm(0.512, u), arm(0.561, u)]), 0.0017, '#515151');
+          seam(M(s, [arm(0.074, -0.005), arm(0.504, 0.003)]), 0.004);
+        }
+      }
       if (back) {
         return;
       }
@@ -446,6 +484,16 @@ const topMat = memo((k, col, extra, det, seed) => {
       line(b, [[0, 1.6], [0, hem]], 0.012, 'rgb(60,60,60)');
       line(a, [[0, 1.6], [0, hem]], 0.0065, k === 'leather' ? '#6f6f6c' : '#101012');
       line(a, [[0, 1.6], [0, hem]], 0.0034, 'rgba(196,196,190,.9)', [0.0026, 0.0018]);
+      for (const s of [-1, 1]) {
+        line(a, M(s, [[0.012, hem + 0.018], [0.012, 1.459]]), 0.0017, 'rgba(226,209,187,.36)', [0.003, 0.0024]);
+        line(a, M(s, [[0.107, 1.05], [0.158, 0.929]]), 0.014, 'rgba(0,0,0,.32)');
+        line(b, M(s, [[0.112, 1.05], [0.161, 0.929]]), 0.012, '#bababa');
+        seam(M(s, [[0.121, 1.053], [0.17, 0.933]]), 0.0025);
+      }
+      rect(a, 0, 1.425, 0.016, 0.018, '#544f49');
+      rect(b, 0, 1.425, 0.016, 0.018, '#ececec');
+      line(a, [[0.002, 1.422], [0.008, 1.389]], 0.009, '#8c8981');
+      line(a, [[0.002, 1.418], [0.007, 1.395]], 0.004, '#262420');
       for (const s of [-1, 1]) {
         const P = M(s, [[0.1, 1.05], [0.15, 0.93]]);
         line(a, P, 0.007, 'rgba(0,0,0,.6)');
@@ -507,10 +555,10 @@ const topMat = memo((k, col, extra, det, seed) => {
   g.globalAlpha = k === 'nylon' || k === 'leather' ? 0.4 : 0.55;
   for (let x = 0; x < W; x += 256) for (let y = 0; y < W; y += 256) g.drawImage(grain(), x, y);
   g.restore();
-  if (k === 'leather' || k === 'nylon') {
+  if (k === 'leather' || k === 'nylon' || k === 'camo') {
     h.save();
-    h.globalAlpha = 0.45;
-    h.drawImage(grain(), 0, 0, W, W);
+    h.globalAlpha = 0.31;
+    for (let x = 0; x < W; x += 256) for (let y = 0; y < W; y += 256) h.drawImage(grain(), x, y);
     h.restore();
   }
   return cloth(
@@ -518,21 +566,9 @@ const topMat = memo((k, col, extra, det, seed) => {
     [1.24, 1.6, 1.15],
     '#fff',
     [0, 0, 0],
-    { leather: 0.42, nylon: 0.58, puffer: 0.56, uni: 0.8 }[k] || 0.93,
+    { leather: 0.51, nylon: 0.65, puffer: 0.62, uni: 0.8 }[k] || 0.93,
   );
 });
-const neckG = memo((fem) =>
-  UV(
-    loft([
-      [0.35, 0.088, 0.072, 0, -0.018],
-      [0.42, 0.071, 0.066, 0, -0.016],
-      [0.47, fem ? 0.047 : 0.0565, fem ? 0.049 : 0.057, 0, -0.016],
-      [0.52, fem ? 0.042 : 0.0525, fem ? 0.046 : 0.055, 0, -0.012],
-      [0.58, fem ? 0.043 : 0.054, fem ? 0.049 : 0.058, 0, -0.008],
-    ], 26),
-    REG.hand,
-  )
-);
 const bagG = memo(() =>
   merge(
     [
@@ -557,6 +593,7 @@ export function makePerson(o, { light = false, sit = false, lite = false } = {})
     IN = new THREE.Group();
   g.add(IN);
   if (sit) IN.position.y = -0.05;
+  const bench = sit && benchOutfit(o, light, lite || LITE, f.skin);
   const bone = (p, x, y, z) => {
       const b = new THREE.Bone();
       b.position.set(x, y, z);
@@ -588,6 +625,11 @@ export function makePerson(o, { light = false, sit = false, lite = false } = {})
     sp.userData.shoulder = true;
     sp.rotation.z = s * rest;
     sh.rotation.z = s * (TH - rest);
+    if (bench) {
+      hip.position.copy(bench.soles[s < 0 ? 0 : 1]);
+      L[s] = { sh, el, hip, kn, grip: () => {} };
+      continue;
+    }
     hip.rotation.z = s * TL;
     const palm = mesh(handG(s, 0), glove, el);
     let fs = null;
@@ -603,15 +645,15 @@ export function makePerson(o, { light = false, sit = false, lite = false } = {})
     mesh(shoeG(low ? 1 : 0, o.shoe, fem && light && o.dress ? 1 : 0), shoeM(), kn);
     L[s] = { sh, el, hip, kn, grip };
   }
-  IN.updateMatrixWorld(true);
   const l = L[-1],
     r = L[1],
-    sk = new THREE.Skeleton(
-      [root, body, l.sh, r.sh, l.el, r.el, l.hip, r.hip, l.kn, r.kn],
-      [root, body, l.sh, r.sh, l.el, r.el, l.hip, r.hip, l.kn, r.kn].map((b) =>
-        new THREE.Matrix4().copy(b.matrixWorld).invert().multiply(IN.matrixWorld)
-      ),
-    );
+    wrists = bench ? [bone(root, 0, 0, 0), bone(root, 0, 0, 0)] : [],
+    bones = [root, body, l.sh, r.sh, l.el, r.el, l.hip, r.hip, l.kn, r.kn, ...wrists];
+  IN.updateMatrixWorld(true);
+  const sk = new THREE.Skeleton(
+    bones,
+    bones.map((b) => new THREE.Matrix4().copy(b.matrixWorld).invert().multiply(IN.matrixWorld)),
+  );
   const wear = (q, m) => {
       const n = new THREE.SkinnedMesh(q, m);
       n.bind(sk, new THREE.Matrix4());
@@ -625,46 +667,48 @@ export function makePerson(o, { light = false, sit = false, lite = false } = {})
     TK = light ? o.sk : o.k,
     sleeve = light ? (gran ? 'l' : 's') : 'c',
     neck = light ? 'crew' : TK === 'wool' ? 'lapel' : 'stand';
-  wear(
-    topGeo(kind, sleeve, neck, F, o.belly ? 1 : 0, TK === 'puffer' && !light ? 1 : 0, sit ? 1 : 0),
-    topMat(
-      TK,
-      light ? o.top : o.coat,
-      light ? 'light' : 'warm',
-      [
-        gran ? o.cardi || '#6d5a4e' : '',
-        HEMS[kind],
-        o.stripe && !light ? 1 : '',
-        o.gear || (o.med ? 'med' : ''),
-        o.riot ? 1 : '',
-      ].join('|'),
-      f.seed,
-    ),
-  );
-  wear(legGeo(bareL ? 1 : 0), bareL ? tone(gran ? '#a9806a' : f.skin) : legMat(o.leg, o.lk === 'denim'));
-  if (sleeve === 's') wear(armG(), skin);
-  for (const s of [-1, 1]) {
-    L[s].sh.rotation.z = 0;
-    L[s].hip.rotation.z = 0;
-    L[s].sh.scale.set(slimA, 1, slimA);
-    L[s].hip.scale.set(slimL, 1, slimL);
+  if (bench) {
+    wear(bench.geo, bench.material);
+    bench.bind(body, wrists, [l.hip, r.hip], g.scale);
+  } else {
+    wear(
+      topGeo(kind, sleeve, neck, F, o.belly ? 1 : 0, TK === 'puffer' && !light ? 1 : 0, sit ? 1 : 0),
+      topMat(
+        TK,
+        light ? o.top : o.coat,
+        light ? 'light' : 'warm',
+        [
+          gran ? o.cardi || '#6d5a4e' : '',
+          HEMS[kind],
+          o.stripe && !light ? 1 : '',
+          o.gear || (o.med ? 'med' : ''),
+          o.riot ? 1 : '',
+        ].join('|'),
+        f.seed,
+      ),
+    );
+    wear(legGeo(bareL ? 1 : 0), bareL ? tone(gran ? '#a9806a' : f.skin) : legMat(o.leg, o.lk === 'denim'));
+    if (sleeve === 's') wear(armG(), skin);
+    for (const s of [-1, 1]) {
+      L[s].sh.rotation.z = 0;
+      L[s].hip.rotation.z = 0;
+      L[s].sh.scale.set(slimA, 1, slimA);
+      L[s].hip.scale.set(slimL, 1, slimL);
+    }
   }
-  const M = personMaterial(o, light, lite);
-  mesh(neckG(F), M, body);
-  const G = [
-      headGeometry(o.face, 0, {
-        hat: light ? (f.old > 0.95 && fem ? 'scarf' : 'none') : o.hat,
-        locks: o.locks || 0,
-        lite,
-        neck: false,
-      }),
-    ],
-    hd = mesh(merge(G), M, head);
-  hd.position.y = 0.032;
+  // The atlas is only needed for secondary gear and the fallback head.
+  let atlas;
+  const detail = () => atlas ??= personMaterial(o, light, lite);
+  throat(body, f);
+  const hat = light ? (f.old > .95 && fem ? 'scarf' : 'none') : o.hat;
+  if (!attach(head, detail, o, hat, o.locks || 0, .032, lite)) {
+    const hd = mesh(headGeometry(o.face, 0, { hat, locks: o.locks || 0, lite, neck: false }), detail(), head);
+    hd.position.y = .032;
+  }
   if (o.kid) head.scale.setScalar(1.17);
-  if (!light && !o.gear && TK === 'wool' && !(o.hat === 'scarf')) mesh(scarfG(), M, body);
+  if (!light && !o.gear && TK === 'wool' && !(o.hat === 'scarf')) mesh(scarfG(), detail(), body);
   if (o.gear) {
-    const q = mesh(merge(gearOf({ ...o, w: 1 })), M, body);
+    const q = mesh(merge(gearOf({ ...o, w: 1 })), detail(), body);
     q.position.y = -0.98;
     q.scale.set(1.13, 1, 1.17);
     if (o.gear === 'cop') q.position.z = 0.002;

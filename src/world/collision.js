@@ -29,7 +29,13 @@ export class World {
       let hit = false;
       for (const s of this.segs) {
         if (p.y < s.y0 || p.y > s.y1 || (wheels && s.car)) continue;
+        // Координаты дверей и машин меняются. Отсекаем по текущим концам, до проекции.
+        if (
+          p.x + r < Math.min(s.ax, s.bx) || p.x - r > Math.max(s.ax, s.bx) ||
+          p.z + r < Math.min(s.az, s.bz) || p.z - r > Math.max(s.az, s.bz)
+        ) continue;
         const dx = s.bx - s.ax, dz = s.bz - s.az, L = dx * dx + dz * dz;
+        if (!L) continue;
         let t = ((p.x - s.ax) * dx + (p.z - s.az) * dz) / L;
         t = t < 0 ? 0 : t > 1 ? 1 : t;
         const ex = p.x - s.ax - dx * t, ez = p.z - s.az - dz * t, d = Math.hypot(ex, ez);
@@ -56,9 +62,19 @@ export class World {
   // доля пути камеры до первой стены
   ray(x0, z0, x1, z1, y) {
     let best = 1;
+    const rx = x1 - x0,
+      rz = z1 - z0,
+      left = Math.min(x0, x1),
+      right = Math.max(x0, x1),
+      back = Math.min(z0, z1),
+      front = Math.max(z0, z1);
     for (const s of this.segs) {
       if (!s.cam || y < s.y0 || y > s.y1) continue;
-      const rx = x1 - x0, rz = z1 - z0, sx = s.bx - s.ax, sz = s.bz - s.az, den = rx * sz - rz * sx;
+      if (
+        left > Math.max(s.ax, s.bx) || right < Math.min(s.ax, s.bx) ||
+        back > Math.max(s.az, s.bz) || front < Math.min(s.az, s.bz)
+      ) continue;
+      const sx = s.bx - s.ax, sz = s.bz - s.az, den = rx * sz - rz * sx;
       if (Math.abs(den) < 1e-9) continue;
       const t = ((s.ax - x0) * sz - (s.az - z0) * sx) / den, u = ((s.ax - x0) * rz - (s.az - z0) * rx) / den;
       if (t > 0 && t < best && u >= 0 && u <= 1) best = t;
@@ -98,4 +114,19 @@ export function inside(x, z, ring) {
     if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c;
   }
   return c;
+}
+
+// Быстрая проверка для неподвижных контуров карты, до точной проекции на отрезки.
+export function bounds(points) {
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (const [x, z] of points) {
+    x0 = Math.min(x0, x);
+    x1 = Math.max(x1, x);
+    z0 = Math.min(z0, z);
+    z1 = Math.max(z1, z);
+  }
+  return { x0, x1, z0, z1 };
+}
+export function nearby(b, x, z, padding = 0) {
+  return x >= b.x0 - padding && x <= b.x1 + padding && z >= b.z0 - padding && z <= b.z1 + padding;
 }

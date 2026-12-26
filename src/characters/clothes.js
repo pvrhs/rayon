@@ -73,7 +73,7 @@ async function load(q) {
     const o = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
     if (LITE) Object.assign(o, { resizeWidth: { s: 400, p: 256, t: 576 }[q.k[0]], resizeQuality: 'high' });
     const im = await createImageBitmap(new Blob([b], { type: 'image/webp' }), o);
-    if (!store.has(q.k)) {
+    if (store.get(q.k) !== q) {
       im.close();
       return;
     }

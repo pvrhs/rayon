@@ -1,0 +1,286 @@
+#edit {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  touch-action: none;
+  cursor: grab;
+  color: #eceeee;
+}
+#edit[hidden] {
+  display: none;
+}
+.edit #start,
+.edit #who,
+.edit #net,
+.edit #cash,
+.edit #mic,
+.edit #snd,
+.edit #osm {
+  visibility: hidden;
+}
+.edit #msg {
+  z-index: 5;
+  top: 18px;
+  bottom: auto;
+  left: 26%;
+}
+#edit .panel {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: min(430px, 52vw);
+  box-sizing: border-box;
+  padding: calc(var(--st) + 16px) calc(var(--sr) + 20px) calc(var(--sb) + 14px) 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: rgba(12,13,14,.86);
+  cursor: auto;
+}
+#edit {
+  color-scheme: dark;
+}
+#edit .top {
+  display: flex;
+  gap: 8px;
+}
+#edit h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 500;
+  color: #b9bebf;
+}
+#edit button {
+  min-height: 40px;
+  border: 1px solid rgba(255,255,255,.24);
+  border-radius: 3px;
+  background: rgba(255,255,255,.05);
+  color: #eceeee;
+  font: inherit;
+  font-size: 14px;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+#edit button[aria-pressed=true] {
+  background: #e6e8e8;
+  color: #111;
+}
+#edit .ok {
+  background: #e0b45c;
+  border-color: #e0b45c;
+  color: #14110a;
+  font-weight: 700;
+  padding: 6px 20px;
+}
+#edit [hidden] {
+  display: none;
+}
+#edit input:not([type=range]) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 9px 12px;
+  border: 1px solid rgba(255,255,255,.24);
+  border-radius: 3px;
+  background: rgba(0,0,0,.3);
+  color: #eceeee;
+  font: inherit;
+  font-size: 16px;
+}
+#edit input::placeholder {
+  color: #a0a5a7;
+}
+#edit button:focus-visible,
+#edit input:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+#edit .chars,
+#edit .bt,
+#edit .foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+#edit .tabs {
+  display: flex;
+  gap: 6px;
+}
+#edit .tabs button {
+  flex: 1 1 auto;
+  padding: 6px 8px;
+}
+#edit .scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  touch-action: pan-y;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255,255,255,.3) transparent;
+  padding: 4px;
+  margin: 0 -4px;
+  display: grid;
+  gap: 18px;
+  align-content: start;
+}
+#edit .rows {
+  display: grid;
+  gap: 16px;
+}
+#edit .foot {
+  border-top: 1px solid rgba(255,255,255,.16);
+  padding-top: 14px;
+}
+#edit .sw.pic button {
+  width: 58px;
+  height: 58px;
+  background-color: #373533;
+}
+#edit .sw {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+#edit .sw button {
+  width: 40px;
+  padding: 0;
+}
+#edit .sw button[aria-pressed=true] {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+  color: #eceeee;
+  background: rgba(255,255,255,.05);
+}
+#edit .rng {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+}
+#edit .rng input {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  accent-color: #e0b45c;
+}
+#edit .code {
+  display: flex;
+  gap: 6px;
+}
+@media (max-width: 760px) and (orientation: portrait) {
+  #edit .panel {
+    left: 0;
+    top: 44%;
+    width: auto;
+    padding: 12px 16px calc(var(--sb) + 10px);
+    gap: 9px;
+  }
+  #edit .chars {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+  #edit .chars button {
+    flex: none;
+  }
+  .edit #msg {
+    left: 50%;
+    width: 88vw;
+    text-align: center;
+  }
+}
+@media (max-height: 520px) {
+  #edit .panel {
+    gap: 7px;
+    padding-top: 8px;
+  }
+  #edit button {
+    min-height: 36px;
+  }
+}
+.turn body {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: var(--tw);
+  height: var(--th);
+  transform-origin: 0 0;
+  transform: translateX(var(--th)) rotate(90deg);
+  overflow: hidden;
+}
+.touch #start.off ~ #net {
+  left: calc(var(--sl) + 190px);
+  top: calc(var(--st) + 25px);
+}
+.touch #start.off ~ #snd {
+  right: calc(var(--sr) + 26px);
+  top: calc(var(--st) + 14px);
+}
+.touch #start.off ~ #osm {
+  left: 50%;
+  right: auto;
+  bottom: 5px;
+  transform: translateX(-50%);
+}
+.touch #start.off ~ #act {
+  left: auto;
+  right: calc(var(--sr) + 188px);
+  bottom: calc(var(--sb) + 106px);
+  transform: none;
+  padding: 13px 20px;
+  border-radius: 26px;
+  border-width: 1.5px;
+  font-weight: 600;
+}
+.touch #start.off ~ #lift {
+  bottom: 22px;
+}
+.touch #start.off ~ #msg {
+  bottom: auto;
+  top: 22%;
+}
+@media (orientation: portrait) {
+  html:not(.turn) .touch #start.off ~ #act {
+    right: calc(var(--sr) + 26px);
+    bottom: calc(var(--sb) + 222px);
+  }
+  html:not(.turn) .touch #start.off ~ #net {
+    left: calc(var(--sl) + 20px);
+    top: calc(var(--st) + 66px);
+  }
+}
+@media (max-height: 520px) {
+  #start h1 {
+    font-size: 52px;
+  }
+  .touch #start dl {
+    max-width: calc(100vw - 440px);
+    font-size: 13px;
+    line-height: 1.35;
+  }
+  #go {
+    margin-bottom: 12px;
+  }
+  #who {
+    bottom: 34px;
+    gap: 8px;
+  }
+}
+@media (max-width: 760px) and (min-height: 521px) {
+  #who {
+    left: 24px;
+    right: 24px;
+    top: 104px;
+    bottom: auto;
+    width: auto;
+  }
+  #start h1 {
+    font-size: 40px;
+  }
+  #start dl {
+    font-size: 13px;
+    line-height: 1.4;
+    max-height: calc(100vh - 560px);
+    overflow: hidden;
+  }
+}

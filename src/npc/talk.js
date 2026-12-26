@@ -1,6 +1,7 @@
+import { speak } from '../characters/portraits/index.js';
 import * as THREE from 'three';
 import { canvas, clamp, tex } from '../core/utils.js';
-import { FACES } from '../characters/residents.js';
+import { FACES } from '../characters/cast.js';
 
 // Разговоры: реплики над головой, диалоги с выбором ответа, карман с мелочью и поручения.
 const pick = (L) => L[Math.floor(Math.random() * L.length)];
@@ -944,7 +945,7 @@ export function makeTalk({ scene, cam, audio, say, hooks, touch }) {
     me: [1, 0.85, 1.12, 104, 0.87, 0.2, 0],
   };
   const MALE = /yuri|юрий|pavel|павел|dmitr|дмитр|maxim|максим|aleksandr|александр|male\b/i;
-  const voice = (t, kind, at) => {
+  const voice = (t, kind, at, actor = null) => {
     if (!audio.on) return;
     const D = at ? Math.hypot(at.x - cam.x, at.z - cam.z) : 0;
     if (D > 17) return;
@@ -964,6 +965,19 @@ export function makeTalk({ scene, cam, audio, say, hooks, touch }) {
         u.rate = r;
         u.volume = clamp(1.05 - D / 17, 0.05, 1) * Math.min(1, audio.vol.fx);
         if (kind === 'me') speechSynthesis.cancel();
+        const spoken = actor?.speech;
+        if (spoken) {
+          const { duration } = spoken;
+          u.onstart = () => {
+            spoken.left = duration;
+          };
+          u.onboundary = (ev) => {
+            if (ev.charIndex > 0) spoken.left = duration * (1 - ev.charIndex / t.length);
+          };
+          u.onend = u.onerror = () => {
+            spoken.left = 0;
+          };
+        }
         speechSynthesis.speak(u);
         return;
       }
@@ -1019,7 +1033,8 @@ export function makeTalk({ scene, cam, audio, say, hooks, touch }) {
     g.textBaseline = 'middle';
     L.forEach((q, i) => g.fillText(q, 256, y + 11 + (i + 0.55) * s * 1.22));
     b.map.needsUpdate = true;
-    voice(t, kind, f.g.position);
+    speak(f, t);
+    voice(t, kind, f.g.position, f);
   };
   const bark = (f, k) => {
     const L = BARK[k]?.[kindOf(f)];
@@ -1092,7 +1107,8 @@ export function makeTalk({ scene, cam, audio, say, hooks, touch }) {
       ? pick(node.t)
       : node.t;
     text.textContent = t;
-    voice(t, kindOf(cur), cur.g.position);
+    speak(cur, t);
+    voice(t, kindOf(cur), cur.g.position, cur);
     opts = node.o.filter((o) => !o[3] || o[3](ctx));
     if (id === '0' && !cur.o?.safe && !cur.o?.kid && opts.length < 9) {
       opts = [...opts, ['Гони бабки, это ограбление!', null, () => hooks.rob(cur)]];
@@ -1168,7 +1184,7 @@ export function makeTalk({ scene, cam, audio, say, hooks, touch }) {
       save();
       return true;
     },
-    update(dt, p, gossipers) {
+    update(dt, p, gossipers, showBubbles = true) {
       if (cur && (Math.hypot(cur.g.position.x - p.x, cur.g.position.z - p.z) > 3.6 || cur.down || cur.mood)) {
         talk.close();
       }
@@ -1176,7 +1192,7 @@ export function makeTalk({ scene, cam, audio, say, hooks, touch }) {
         if (b.t <= 0) continue;
         b.t -= dt;
         const f = b.f, D = cam.distanceTo(f.g.position);
-        b.s.visible = b.t > 0 && D < 26 && f.g.visible !== false;
+        b.s.visible = showBubbles && b.t > 0 && D < 26 && f.g.visible !== false;
         if (!b.s.visible) {
           if (b.t <= 0) b.f = null;
           continue;

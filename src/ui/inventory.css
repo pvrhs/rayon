@@ -1,0 +1,251 @@
+#pack {
+  position: fixed;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 4;
+  width: min(500px, 100vw);
+  box-sizing: border-box;
+  padding: calc(var(--st) + 16px) calc(var(--sr) + 20px) calc(var(--sb) + 14px) 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: rgba(12,13,14,.9);
+  color: #eceeee;
+  color-scheme: dark;
+}
+#pack[hidden] {
+  display: none;
+}
+#pack .top,
+#pack .foot,
+#pack .act {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#pack h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 22px;
+}
+#pack h3 {
+  margin: 18px 0 8px;
+  font-size: 14px;
+  font-weight: 500;
+  color: #b9bebf;
+}
+#pack .foot span {
+  font-size: 13px;
+  color: #b9bebf;
+}
+#pack .act {
+  min-height: 44px;
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+#pack .act strong {
+  flex: 1;
+}
+#pack button {
+  min-height: 40px;
+  border: 1px solid rgba(255,255,255,.24);
+  border-radius: 3px;
+  background: rgba(255,255,255,.05);
+  color: #eceeee;
+  font: inherit;
+  font-size: 14px;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+#pack button:disabled {
+  opacity: .4;
+  cursor: default;
+}
+#pack button.go {
+  background: #e0b45c;
+  border-color: #e0b45c;
+  color: #14110a;
+  font-weight: 600;
+}
+#pack button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+#pack .scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  touch-action: pan-y;
+  padding: 3px;
+}
+#pack .wear {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+#pack .hand {
+  flex: none;
+  width: 126px;
+  text-align: center;
+  font-size: 13px;
+  color: #b9bebf;
+}
+#pack .hand .cell {
+  width: 126px;
+  margin-bottom: 4px;
+  border-color: #e0b45c;
+}
+#pack .belt {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+#pack .grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(62px, 1fr));
+  gap: 6px;
+  border-radius: 3px;
+}
+#pack .grid p {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: #b9bebf;
+}
+#pack .cell {
+  position: relative;
+  aspect-ratio: 1;
+  min-height: 0;
+  box-sizing: border-box;
+  padding: 5px;
+  border: 1px solid rgba(255,255,255,.2);
+  border-radius: 3px;
+  background: rgba(255,255,255,.05);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
+}
+#pack .cell.none {
+  background: rgba(0,0,0,.18);
+  border-color: rgba(255,255,255,.1);
+  cursor: default;
+}
+#pack .cell.out {
+  cursor: default;
+  border-style: dashed;
+  padding: 11px;
+}
+#pack .cell[aria-pressed=true] {
+  background: rgba(255,255,255,.16);
+  border-color: #fff;
+}
+#pack .cell.off > :is(img, svg) {
+  opacity: .22;
+}
+#pack .cell.over {
+  outline: 2px solid #e0b45c;
+  outline-offset: 0;
+  background: rgba(224,180,92,.2);
+}
+#pack .grid.over {
+  outline: 1px solid rgba(224,180,92,.7);
+  outline-offset: 3px;
+}
+#pack .cell u {
+  position: absolute;
+  left: 5px;
+  top: 2px;
+  font-size: 12px;
+  text-decoration: none;
+  color: #b9bebf;
+}
+#pack :is(svg, img) {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  -webkit-user-drag: none;
+}
+#pack .cell b {
+  position: absolute;
+  right: 5px;
+  bottom: 2px;
+  font-size: 13px;
+  text-shadow: 0 1px 3px #000;
+}
+#pack .ghost {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 64px;
+  height: 64px;
+  z-index: 9;
+  pointer-events: none;
+  filter: drop-shadow(0 6px 10px rgba(0,0,0,.6));
+}
+#pack .ghost.bye {
+  opacity: .55;
+}
+#pack .row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 0;
+  border-top: 1px solid rgba(255,255,255,.1);
+}
+#pack .row i {
+  flex: none;
+  width: 42px;
+  height: 42px;
+}
+#pack .row div {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+  font-size: 14px;
+}
+#pack .row small {
+  font-size: 13px;
+  color: #b9bebf;
+}
+#pack .row span {
+  font-size: 13px;
+  color: #8d9394;
+}
+#pack .row em {
+  font-style: normal;
+  color: #d98d7f;
+}
+#pack .row em.ok {
+  color: #9fc48e;
+}
+.packed #item,
+.packed #act,
+.packed #snd,
+.packed #mic {
+  visibility: hidden;
+}
+.packed #pad {
+  display: none;
+}
+#pad #tPack {
+  left: calc(var(--sl) + 18px);
+  top: calc(var(--st) + 68px);
+}
+.touch #start.off ~ #mic {
+  right: auto;
+  left: calc(var(--sl) + 74px);
+  top: calc(var(--st) + 76px);
+}
+@media (orientation: portrait) {
+  html:not(.turn) .touch #pad #tPack {
+    top: calc(var(--st) + 112px);
+  }
+  html:not(.turn) .touch #start.off ~ #mic {
+    top: calc(var(--st) + 120px);
+  }
+}

@@ -5,13 +5,15 @@ import * as THREE from 'three';
 import { World } from '../world/collision.js';
 import { buildSky } from '../world/sky.js';
 import { makeMaterials } from './materials.js';
-import { makeTextures } from './textures.js';
+import { facades, makeTextures } from './textures.js';
 import { relief } from '../world/terrain.js';
 
 export async function makeScene({ breath, touch, weak }) {
   const R = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
   R.debug.checkShaderErrors = /^(localhost|127\.)/.test(location.hostname) && !location.pathname.startsWith('/share');
   R.shadowMap.enabled = true;
+  R.shadowMap.autoUpdate = false; // One shadow atlas for all six faces of the probe.
+  R.shadowMap.needsUpdate = true;
   R.shadowMap.type = THREE.VSMShadowMap;
   R.outputColorSpace = THREE.LinearSRGBColorSpace;
   R.toneMapping = THREE.NoToneMapping;
@@ -19,7 +21,7 @@ export async function makeScene({ breath, touch, weak }) {
   const scene = new THREE.Scene(), fogC = new THREE.Color(MOOD.fogColor);
   scene.fog = new THREE.FogExp2(MOOD.fogColor, MOOD.fogDensity);
   const cam = new THREE.PerspectiveCamera(PLAYER.fov, 1, 0.06, 900);
-  const T = makeTextures(weak), M = makeMaterials(T), world = new World();
+  const T = makeTextures(weak, await facades), M = makeMaterials(T), world = new World();
 
   // небо как источник света
   {
@@ -52,7 +54,7 @@ export async function makeScene({ breath, touch, weak }) {
     });
   }
   const sun = new THREE.DirectionalLight('#dfe5ea', 1.25);
-  sun.position.set(28, 90, -32);
+  sun.position.set(34, 79, -47);
   sun.target.position.set(8, 0, -14);
   sun.castShadow = true;
   sun.shadow.mapSize.setScalar(weak ? 1536 : touch ? 2048 : 4096);

@@ -1,10 +1,70 @@
 import * as THREE from 'three';
-import { box, merge, rng, rod } from '../core/utils.js';
+import { box, merge, rng, rod, smooth } from '../core/utils.js';
 import { EXTRA } from '../core/config.js';
+import { buildWoodenBenches } from './benches.js';
 
 const V = THREE.Vector3;
+
+// Корпус сужается книзу. Для подвижных баков main.js кеширует геометрию по цвету.
+function binParts(c) {
+  const steel = '#64665e', paint = new THREE.Color(c).lerp(new THREE.Color('#44594e'), 0.42), dark = '#1a2020';
+  const shell = box(1.14, 0.91, 0.79, 0, 0.68, 0, paint);
+  const p = shell.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const taper = 0.86 + 0.14 * smooth(0.20, 1.08, p.getY(i));
+    p.setXYZ(i, p.getX(i) * taper, p.getY(i), p.getZ(i) * taper);
+  }
+  shell.computeVertexNormals();
+  const parts = [
+    shell,
+    box(1.21, 0.079, 0.883, 0, 1.124, 0, dark),
+    box(1.205, 0.068, 0.88, 0, 1.177, 0, paint, 0.041),
+    box(1.19, 0.022, 0.846, 0, 1.21, 0, '#444a46', 0.041),
+    box(1.15, 0.048, 0.8, 0, 1.036, 0, paint),
+  ];
+  for (const s of [-1, 1]) {
+    const x = s * 0.48;
+    for (const b of [-1, 1]) {
+      const z = b * 0.30;
+      parts.push(
+        box(0.105, 0.105, 0.1, x * 0.89, 0.193, z, steel),
+        rod([x * 0.89 - 0.036, 0.092, z], [x * 0.89 + 0.036, 0.092, z], 0.085, '#151616', 0.085, 20),
+        rod([x * 0.89 - 0.038, 0.092, z], [x * 0.89 + 0.038, 0.092, z], 0.048, '#60615d', 0.048, 16),
+        rod([x * 0.89 - 0.04, 0.092, z], [x * 0.89 + 0.04, 0.092, z], 0.018, dark),
+      );
+      parts.push(box(0.064, 0.78, 0.024, s * 0.405, 0.655, b * 0.373, '#3b463f', b * -0.055));
+      for (let i = 0; i < 5; i++) {
+        parts.push(
+          box(
+            0.079,
+            0.039,
+            0.005,
+            s * 0.404,
+            0.819 + i * 0.035,
+            b * (0.392 + i * 0.0022),
+            i % 2 ? '#b8b2a1' : '#973424',
+            b * -0.044,
+            0,
+            b * 0.23,
+          ),
+        );
+      }
+    }
+    parts.push(rod([s * 0.59, 0.933, -0.19], [s * 0.59, 0.933, 0.19], 0.021, steel));
+    for (const y of [0.35, 0.96]) parts.push(box(0.74, 0.023, 0.013, 0, y, s * (0.33 + y * 0.059), paint));
+    parts.push(box(0.24, 0.13, 0.009, -0.115, 0.84, s * 0.384, '#9b9d89', -s * 0.06));
+    for (let j = 0; j < 4; j++) {
+      parts.push(box(j === 0 ? 0.178 : 0.15, 0.008, 0.004, -0.115, 0.87 - j * 0.019, s * 0.391, '#36433f'));
+    }
+    parts.push(rod([-0.35, 1.085, s * 0.474], [0.35, 1.085, s * 0.474], 0.017, steel));
+    for (const t of [-1, 1]) parts.push(box(0.045, 0.054, 0.123, t * 0.33, 1.085, s * 0.435, dark));
+  }
+  for (let i = -3; i <= 3; i++) parts.push(box(0.032, 0.026, 0.64, i * 0.157, 1.232, 0, '#363d37', 0.041));
+  return parts;
+}
+
 export function buildProps(scene, D, M, world, G, info) {
-  const r = rng(88), L = [], C = [], W = [], y = (x, z) => G.height(x, z);
+  const r = rng(88), L = [], C = [], wooden = [], y = (x, z) => G.height(x, z);
   const put = (arr, parts, x, z, a = 0, dy = 0) => {
     const h = y(x, z) + dy;
     for (const p of parts) arr.push(p.rotateY(a).translate(x, h, z));
@@ -129,25 +189,7 @@ export function buildProps(scene, D, M, world, G, info) {
   }
 
   // лавки, урны, баки
-  const bench = () => [
-    box(1.9, 0.05, 0.12, 0, 0.46, -0.14, '#6b5140'),
-    box(1.9, 0.05, 0.12, 0, 0.46, 0, '#6b5140'),
-    box(1.9, 0.05, 0.12, 0, 0.46, 0.14, '#6b5140'),
-    box(1.9, 0.12, 0.04, 0, 0.78, -0.27, '#6b5140', -0.18),
-    box(0.08, 0.46, 0.4, -0.75, 0.23, 0, '#33383a'),
-    box(0.08, 0.46, 0.4, 0.75, 0.23, 0, '#33383a'),
-    box(0.05, 0.42, 0.04, -0.75, 0.66, -0.24, '#33383a', -0.18),
-    box(0.05, 0.42, 0.04, 0.75, 0.66, -0.24, '#33383a', -0.18),
-  ];
   const urn = () => [box(0.4, 0.55, 0.4, 0, 0.27, 0, '#8b8983'), box(0.3, 0.02, 0.3, 0, 0.55, 0, '#111')];
-  const bin = (
-    c,
-  ) => [
-    box(1.15, 1.0, 0.8, 0, 0.72, 0, c),
-    box(1.22, 0.07, 0.9, 0, 1.25, 0, '#1a1d1c', 0.06),
-    box(1.28, 0.05, 0.05, 0, 1.12, 0.44, '#1a1d1c'),
-    ...[-0.45, 0.45].flatMap((a) => [-0.3, 0.3].map((b) => box(0.06, 0.18, 0.14, a, 0.1, b, '#0c0c0c'))),
-  ];
   const blue = () => {
     const c = '#27407e', P = [-0.17, 0, 0.17].map((z) => box(1.9, 0.045, 0.12, 0, 0.46, z, c));
     for (const h of [0.72, 0.92]) P.push(box(1.9, 0.11, 0.035, 0, h, -0.3 - (h - 0.72) * 0.3, c, -0.25));
@@ -162,7 +204,8 @@ export function buildProps(scene, D, M, world, G, info) {
     return P;
   };
   for (const b of info.benches) {
-    put(b.blue ? L : W, b.blue ? blue() : bench(), b.x, b.z, b.a);
+    if (b.blue) put(L, blue(), b.x, b.z, b.a);
+    else wooden.push(b);
     world.obb(b.x, b.z, 0.95, 0.28, b.a, 0.5);
     if (b.urn !== false) {
       const u = [b.x + Math.cos(b.a) * 1.4, b.z - Math.sin(b.a) * 1.4];
@@ -170,10 +213,11 @@ export function buildProps(scene, D, M, world, G, info) {
       world.circle(...u, 0.26);
     }
   }
-  info.binGeo = (c) => merge(bin(c));
+  buildWoodenBenches(scene, wooden, G);
+  info.binGeo = (c) => merge(binParts(c));
   for (const b of info.bins) {
     if (info.loose) break;
-    put(L, bin(b[3] || r.pick(['#23282a', '#26352b', '#2a2d2f'])), b[0], b[1], b[2] || 0);
+    put(L, binParts(b[3] || r.pick(['#23282a', '#26352b', '#2a2d2f'])), b[0], b[1], b[2] || 0);
     world.obb(b[0], b[1], 0.62, 0.45, b[2] || 0);
   }
 
@@ -281,7 +325,7 @@ export function buildProps(scene, D, M, world, G, info) {
     } else if (e.k !== 'sand') world.circle(e.x, e.z, rad[e.k]);
   }
 
-  for (const [arr, m] of [[L, M.prop], [C, M.concrete], [W, M.wood]]) {
+  for (const [arr, m] of [[L, M.prop], [C, M.concrete]]) {
     if (!arr.length) continue;
     const q = new THREE.Mesh(merge(arr), m);
     q.castShadow = q.receiveShadow = true;

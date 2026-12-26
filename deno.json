@@ -2,9 +2,9 @@
   "nodeModulesDir": "auto",
   "imports": { "three": "npm:three@0.180.0" },
   "tasks": {
-    "dev": "deno run --allow-net=127.0.0.1 --allow-read=. --allow-write=assets tools/serve.js",
-    "build": "deno run --allow-read=. --allow-write=index.html,assets tools/build.js",
-    "check": "deno run --allow-read=. --allow-write=assets --allow-run=deno tools/check.js",
+    "dev": "deno run --allow-net=127.0.0.1 --allow-read=. tools/serve.js",
+    "build": "deno run --allow-read=. --allow-write=index.html,dist --allow-run=deno tools/build.js",
+    "check": "deno run --allow-read=. --allow-run=deno tools/check.js",
     "fmt": "deno fmt"
   },
   "fmt": {

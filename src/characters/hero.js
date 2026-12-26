@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { box, canvas, clamp, lerp, loft, merge, normalTex, paint, rng, smooth, tex, tileNoise } from '../core/utils.js';
 import { headParts } from './heads.js';
-import { dropMaterial, faceFor, FACES, headForm, headGeometry, personMaterial } from './residents.js';
+import { faceFor, FACES } from './cast.js';
+import { attach, throat } from './portraits/index.js';
+import { dropMaterial, headForm, headGeometry, personMaterial } from './residents.js';
 import {
   cleanLook,
   FACE,
@@ -22,9 +24,6 @@ import {
 import {
   boot,
   cloth,
-  cuff,
-  fist,
-  hand,
   HIP,
   hoodie,
   hoodieTex,
@@ -41,20 +40,9 @@ import {
   TL,
   weigh,
 } from './body.js';
-import {
-  armFp,
-  armGeo,
-  badge,
-  coatGeo,
-  gear,
-  legGeo,
-  shoeOf,
-  shoeRough,
-  shortTee,
-  wearOff,
-  wearOn,
-} from './clothes.js';
+import { armGeo, badge, coatGeo, gear, legGeo, shoeOf, shoeRough, shortTee, wearOff, wearOn } from './clothes.js';
 import { gloveOf, HATBASE, putOn } from './accessories.js';
+import { gloveFabric, gloveShell, handMesh, handSkin, palmGeometry, sleeveGeo } from './hand-model.js';
 import { asset } from '../core/assets.js';
 import { fit, joints } from './physique.js';
 import { grab, holdGun, holdThing, restFist } from './grip.js';
@@ -77,25 +65,7 @@ const AO = {
 };
 // форма лепится один раз и потом общая для всех персонажей
 export const parts = memo(() => {
-  const h = LITE ? 0.0165 : 0.011,
-    skinC = (x, y, z, k) => {
-      const w = noiseless(x, y, z);
-      return [0.62 + w * 0.05 + k * 0.05, 0.36 + w * 0.04 - k * 0.05, 0.28 + w * 0.03 - k * 0.05];
-    };
-  const hand1 = (s) => {
-    const f = hand(s);
-    return skinOf(f, [-0.055, -0.475, -0.055], [0.055, -0.215, 0.078], LITE ? 0.0056 : 0.0038, {
-      ao: { r: [[0.006, 0.35], [0.018, 0.3]], f },
-      col: (x, y, z) => skinC(x, y, z, Math.max(0, 1 - Math.abs(y + 0.378) / 0.012) + (y < -0.43 ? 0.8 : 0)),
-    });
-  };
-  const fist1 = (s) => {
-    const f = fist(s);
-    return skinOf(f, [-0.06, -0.075, -0.075], [0.06, 0.12, 0.045], LITE ? 0.005 : 0.0034, {
-      ao: { r: [[0.006, 0.4], [0.018, 0.3]], f },
-      col: (x, y, z) => skinC(x, y, z, Math.max(0, 1 - Math.hypot(y - 0.095, z + 0.004) / 0.014)),
-    });
-  };
+  const h = LITE ? 0.0165 : 0.011;
   return {
     top: weigh(skinOf(hoodie, [-0.64, 0.81, -0.22], [0.64, 1.6, 0.2], h, { ao: AO }), hoodieW),
     leg: weigh(skinOf(pants, [-0.31, 0.015, -0.18], [0.31, 1.06, 0.18], h, { ao: AO }), pantsW),
@@ -106,22 +76,13 @@ export const parts = memo(() => {
         return [k * 1.1, k, k * 0.86];
       },
     }),
-    hand: { [-1]: hand1(-1), 1: hand1(1) },
-    fist: { [-1]: fist1(-1), 1: fist1(1) },
-    cuff: skinOf(cuff, [-0.1, -0.47, -0.1], [0.1, 0.02, 0.1], 0.0105, {
-      ao: { r: [[0.012, 0.4], [0.03, 0.25]], f: cuff },
-    }),
+    hand: { [-1]: palmGeometry(-1), 1: palmGeometry(1) },
+    fist: { [-1]: handMesh(-1, false).hand, 1: handMesh(1, false).hand },
+    cuff: sleeveGeo(false),
   };
 });
-// широкий хват: бутылка, цевьё
-const wide1 = memo((s) => {
-  const f = fist(s, true);
-  return skinOf(f, [-0.062, -0.075, -0.1], [0.062, 0.13, 0.045], LITE ? 0.005 : 0.0036, {
-    ao: { r: [[0.006, 0.4], [0.018, 0.3]], f },
-    col: () => [0.62, 0.36, 0.28],
-  });
-});
-const noiseless = (x, y, z) => Math.sin(x * 190 + y * 130) * Math.sin(y * 170 - z * 210);
+// Широкий хват для бутылки и цевья.
+const wide1 = memo((s) => handMesh(s, true).hand);
 const RT = [1.24, 1.6, 0.8], RP = [0.62, 1.1, 1.1];
 const topMat = memo((c) => cloth(hoodieTex(!!c, LITE), RT, c || '#fff')),
   legMat = memo((c) => cloth(pantsTex(!!c, LITE), RP, c || '#fff')),
@@ -138,8 +99,14 @@ const upMat = memo((c) => cloth(hoodieTex(!!c, LITE), RT, c || '#fff', [0, 1.24,
     const a = new THREE.Color(c), b = new THREE.Color('#cfa38c');
     return a.setRGB(a.r / b.r, a.g / b.g, a.b / b.b);
   },
-  skinM = memo((t = 0) =>
-    new THREE.MeshStandardMaterial({ vertexColors: true, color: tone(t), roughness: 0.55, envMapIntensity: 0.9 })
+  skinM = memo((t = 0) => handSkin(tone(t))),
+  nailM = memo((t) =>
+    new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      color: tone(t).lerp(new THREE.Color(1, 1, 1), 0.31),
+      roughness: 0.36,
+      envMapIntensity: 0.85,
+    })
   ),
   bootM = memo(() => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42 }));
 // обувь: берцы одного кроя разных цветов и кроссовки
@@ -173,24 +140,44 @@ const shoeGeo = memo((k) => {
 const ownShoe = memo((k) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: shoeRough(k) }));
 // руки для вида из глаз: тот же рукав и настоящий кулак
 export function fpArm(s, look, skin = 0, tee = 0, glove = 0) {
-  const g = new THREE.Group(), P = parts(), [, c, key] = tee ? TEES[tee] : HOODS[look] || HOODS[0];
-  for (
-    const [q, m] of [
-      shortTee(key) ? [armFp(), skinM(skin)] : [P.cuff, key ? gear(key, 'fp') : fpMat(c)],
-      (GLOVES[glove][2] && gloveOf(GLOVES[glove][2], 'f' + s, () => P.fist[s])) || [P.fist[s], skinM(skin)],
-    ]
-  ) {
-    const o = new THREE.Mesh(q, m);
-    o.frustumCulled = false;
-    g.add(o);
-    g.userData.f = o;
-  }
-  const F = g.userData.f, q0 = F.geometry, bare = !(GLOVES[glove][2]);
-  g.userData.wide = (on) => {
-    if (bare) F.geometry = on ? wide1(s) : q0;
-    return grab(F, s, on && bare);
+  const g = new THREE.Group(), [, c, key] = tee ? TEES[tee] : HOODS[look] || HOODS[0], short = shortTee(key);
+  const add = (geometry, material, parent = g) => {
+    const m = new THREE.Mesh(geometry, material);
+    m.frustumCulled = false;
+    parent.add(m);
+    return m;
   };
-  g.userData.wide(false);
+  if (short) add(sleeveGeo(true), skinM(skin));
+  else add(parts().cuff, key ? gear(key, 'fp') : fpMat(c));
+  const gl = GLOVES[glove][2], q = handMesh(s, false);
+  const covered = gl && gl !== 'g4';
+  const F = g.userData.f = covered ? add(gloveShell(s, false), gloveFabric(gl)) : add(q.hand, skinM(skin));
+  const plates = !covered && add(q.nails, nailM(skin), F);
+  if (gl === 'g4' && s > 0) {
+    // Наруч смоделирован от локтя, а у вида из глаз ось идёт от запястья в обратную сторону.
+    const wrap = new THREE.Group();
+    g.add(wrap);
+    wrap.rotation.x = Math.PI;
+    wrap.position.y = -0.294;
+    if (short) wrap.scale.z = 0.90;
+    else wrap.scale.set(1.13, 1, 1.1);
+    putOn({ el: wrap, mesh: add }, { hand: gl }, { bare: short });
+  }
+  const grip = g.userData.grip = grab(F, s);
+  let pose = false;
+  g.userData.wide = (next) => {
+    if (pose !== next) {
+      pose = next;
+      if (covered) F.geometry = gloveShell(s, pose);
+      else {
+        const shape = handMesh(s, pose);
+        F.geometry = shape.hand;
+        plates.geometry = shape.nails;
+      }
+      grab(F, s, pose === true);
+    }
+    return grip;
+  };
   return g;
 }
 
@@ -575,7 +562,8 @@ export function makeHero(T, src = null) {
   const bd = hk && badge(hk);
   if (bd) limb[1].sh.add(bd);
   mesh(neckGeo(), strapM(), body);
-  mesh(neckSkin(), neckM(tn), body);
+  if (HD[1] && HD[1].hat !== 'balaclava') throat(body, { skin: SKIN[tn][1] || FACES[FACE[look[3]]].skin, m: 1 });
+  else mesh(neckSkin(), neckM(tn), body);
   // голова: своя под маской, остальные на выбор
   const hd = {
       ...HD[1],
@@ -618,9 +606,12 @@ export function makeHero(T, src = null) {
       o.hc = '#222222';
       mesh(upGeo(), hk ? gear(hk, 'up') : upMat(hc), head);
     }
-    own = personMaterial(o, false);
-    const hm = mesh(headOf(o.face, o.hat, long ? 2 : 0), own, head);
-    if (HD[1] && hd.hat !== 'hood') hm.position.y = -0.03;
+    const detail = () => own ??= personMaterial(o, false);
+    const offset = HD[1] && hd.hat !== 'hood' ? .045 : .075;
+    if (!HD[1] || !attach(head, detail, o, o.hat, long ? 2 : 0, offset, false)) {
+      const hm = mesh(headOf(o.face, o.hat, long ? 2 : 0), detail(), head);
+      hm.position.y = offset - .075;
+    }
   }
   if (!HD[1]) {
     mesh(maskGeo(), vinylM(), head).position.y = 0.075;
@@ -647,12 +638,14 @@ export function makeHero(T, src = null) {
       l: [limb[-1].hip, limb[1].hip],
       kn: [limb[-1].kn, limb[1].kn],
     },
+    viewDistance: 0,
     arm: 0,
     side: 1,
     hold: 0,
     hand: grab(limb[-1].fs, 1),
     hold3: { body, arms: [limb[-1].sh, limb[1].sh], el: [limb[-1].el, limb[1].el], fist: (i) => limb[i ? 1 : -1].fs },
     free() {
+      head.portrait?.free();
       H.removeFromParent();
       sk.dispose();
       for (const k of [hk, pk]) if (k) wearOff(k);
@@ -667,6 +660,7 @@ export function makeHero(T, src = null) {
       }
     },
     update(dt, speed, t, low = 0, air = false, ride = null) {
+      head.portrait?.update(dt, t, 0, 0, this.viewDistance, null, false);
       if (ride?.pose) { // на скейте: боком, колени мягкие, руки ловят равновесие
         const up = ride.up > 0.12, P = ride.push > 0 && ride.push < 0.62 ? Math.sin((ride.push / 0.62) * Math.PI) : 0;
         tuck += ((up ? 0.85 : 0.42 + Math.abs(ride.pitch) * 0.35) - tuck) * Math.min(1, dt * 10);

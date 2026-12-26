@@ -341,55 +341,98 @@ export function hand(s) {
   });
   return (x, y, z) => {
     let d = seg(x, y, z * 0.76, [0, -0.2, 0], [0, -0.292, 0.001], 0.027, 0.0225);
-    d = smin(d, rbox(x, y + 0.336, z - 0.0005, 0.0135, 0.047, 0.04, 0.0125), 0.028);
+    const palm = smooth(-0.296, -0.373, y);
+    const arch = 0.0025 * (1 - 2 * (z / 0.042) ** 2) * palm;
+    d = smin(
+      d,
+      rbox(x - s * arch, y + 0.336, z - 0.0005, 0.014 - 0.001 * palm, 0.047, 0.036 + 0.004 * palm, 0.0125),
+      0.028,
+    );
     d = smin(d, seg(x, y, z, [-s * 0.008, -0.305, 0.022], [-s * 0.011, -0.338, 0.031], 0.014, 0.012), 0.018);
     let f = 1;
     for (const [P, r] of L) {
       for (let i = 0; i < 3; i++) {
-        f = Math.min(f, seg(x, y, z, P[i], P[i + 1], r * (1.04 - i * 0.07), r * (0.98 - i * 0.08)) - (i ? 0 : 0));
+        f = Math.min(f, seg(x, y, z, P[i], P[i + 1], r * (1.04 - i * 0.07), r * (0.98 - i * 0.08)));
       }
     }
     d = smin(d, f, 0.009);
+    if (s * x > 0.006 && y < -0.31 && y > -0.389) {
+      const v = (z + 0.06) % 0.02 - 0.01;
+      d -= 0.00135 * Math.exp(-((v / 0.0048) ** 2) - ((y + 0.37) / 0.014) ** 2);
+    }
     const T = [[-s * 0.01, -0.318, 0.034], [-s * 0.016, -0.352, 0.052], [-s * 0.021, -0.383, 0.056]];
     return smin(d, Math.min(seg(x, y, z, T[0], T[1], 0.0125, 0.0105), seg(x, y, z, T[1], T[2], 0.0105, 0.0088)), 0.011);
   };
 }
-// кулак для вида из глаз: предплечье вдоль +Y, костяшки вперёд
-export function fist(s, open = false) {
-  return (x, y, z) => {
-    let d = seg(x * 0.86, y, z, [0, -0.09, 0], [0, 0.012, 0], 0.029, 0.0235);
-    d = smin(d, rbox(x, y - 0.05, z - 0.002, 0.039, 0.043, 0.0185, 0.015), 0.022);
-    let f = 1;
-    for (let k = 0; k < 4; k++) {
-      const X = (-0.0305 + k * 0.0204) * -s,
-        q = k === 1 ? 0.004 : k === 3 ? -0.007 : 0,
-        P = open
-          ? [[X, 0.082 + q, 0.011], [X, 0.112 + q, -0.028], [X * 0.96, 0.092, -0.064], [X * 0.94, 0.058, -0.075]]
-          : [[X, 0.082 + q, 0.013], [X, 0.1 + q, -0.022], [X * 0.96, 0.067, -0.041], [X * 0.94, 0.05, -0.026]];
-      for (let i = 0; i < 3; i++) {
-        f = Math.min(f, seg(x, y, z, P[i], P[i + 1], 0.0112 - i * 0.0005, 0.0108 - i * 0.0006));
+
+// Кулак в осях запястья. Координаты фаланг и радиусы в миллиметрах.
+// X к большому пальцу, Y к костяшкам, Z к тыльной стороне ладони.
+// По умолчанию кулак сжат, true оставляет место под бутылку, 'idle' расслабляет пальцы.
+export function fist(s, pose = false) {
+  const loose = pose === 'idle', wide = pose === true;
+  const fingers = [[30.5, 83, 6, 12.35], [10, 87, 7.5, 12.5], [-11, 82, 5, 11.1], [-29.5, 73, 1, 9.55]].map(
+    ([x, y, z, r], i) => {
+      const k = i === 3 ? 0.84 : 1, a = [x, y, z, r];
+      const b = wide ? [x, 114 + (y - 83) * 0.6, -25] : loose ? [x + 0.6, y + 20 - i * 2.4, -17 - i] : [x, y + 16, -21];
+      const c = wide
+        ? [x * 0.98, 96, -62]
+        : loose
+        ? [x * 1.04, y + 16 - 4.5 * i, -38 + i * 2]
+        : [x * 0.97, 71 - i * 2, -43 + i];
+      const d = wide
+        ? [x * 0.92, 63 + i * 2, -74]
+        : loose
+        ? [x * 0.93, 76 - 6 * i, -44 + i * 2]
+        : [x * 0.9, 53 - i, -28];
+      return [a, [...b, 11 * k], [...c, 9.45 * k], [...d, 8.95 * k]];
+    },
+  );
+  const thumb = [
+    [18, 12, -6, 16],
+    loose || wide ? [33, 29, -17, 15.5] : [28, 31, -17, 15],
+    loose ? [40, 52, -29, 13.4] : wide ? [42, 33, -46, 12.8] : [32, 52, -43, 12.65],
+    loose ? [53, 79, -33, 11.8] : wide ? [26, 53, -75, 10.8] : [7, 67, -54, 10.7],
+  ];
+  const bone = (x, y, z, a, b) => seg(x, y, z, a, b, a[3], b[3]);
+  const field = (X, Y, Z) => {
+    const x = X * -1000 * s, y = Y * 1000, z = Z * 1000;
+    // Овал запястья, свод ладони и подушечки у основания большого пальца и мизинца.
+    const palm = smooth(-3, 60, y),
+      w = 30 + 11 * palm + 0.055 * Math.max(0, -y),
+      h = 21 - 4 * palm + 0.075 * Math.max(0, -y);
+    const u = x / w, v = (z - palm * (1.4 - 4.3 * u * u + 2.2 * u)) / h;
+    const edge = (Math.sqrt(u * u + v * v - 0.53 * palm * Math.min(1, u * u) * Math.min(1, v * v)) - 1) * h;
+    const end = y - 81 + Math.max(0, -x) * 0.245;
+    let d = -smin(-edge, -end, 22);
+    if (y < -12) return d * 0.001;
+    d = smin(d, seg(x, y, z, [-14, 14, -5], [-27, 55, -5], 15, 13), 9);
+    d = smin(d, bone(x, y, z, thumb[0], thumb[1]), 15);
+    d = smin(d, seg(x, y, z, [25, 30, -10], [31, 64, -2], 14, 10), 12);
+    if (loose) d = smin(d, seg(x, y, z, [29, 59, -8], [35, 44, -23], 9, 10), 8);
+    if (y > 25) {
+      let f = 100;
+      for (let i = 0; i < 4; i++) {
+        const [a, b, c, e] = fingers[i];
+        if (Math.abs(x - a[0]) > 30) continue;
+        const root = bone(x, y, z, a, b);
+        d = smin(d, root, 14);
+        const mid = smin(bone(x, y, z, b, c), bone(x, y, z, c, e), 4.5);
+        f = Math.min(f, mid);
       }
+      d = smin(d, f, 4.7);
     }
-    d = smin(d, f, 0.005);
-    if (open) {
-      return smin(
-        d,
-        Math.min(
-          seg(x, y, z, [-s * 0.03, 0.02, -0.006], [-s * 0.041, 0.03, -0.045], 0.0145, 0.0125),
-          seg(x, y, z, [-s * 0.041, 0.03, -0.045], [-s * 0.026, 0.052, -0.075], 0.012, 0.0102),
-        ),
-        0.009,
-      );
+    if (z > 7 && y > 0 && y < 94 && d < 8) {
+      // Сухожилия расходятся веером от запястья к костяшкам.
+      const fan = 0.52 + y * 0.0058, x0 = (x + 3 - y * 0.03) / fan;
+      const t = (x0 + 101) % 20 - 10;
+      const bump = 0.68 * Math.exp(-t * t / 20) + 1.1 * Math.exp(-((y - 77) ** 2) / 184 - t * t / 54);
+      d -= bump * smooth(7, 17, z) * smooth(0, 27, y) * smooth(94, 82, y);
     }
-    return smin(
-      d,
-      Math.min(
-        seg(x, y, z, [-s * 0.032, 0.026, -0.01], [-s * 0.038, 0.052, -0.034], 0.0145, 0.0125),
-        seg(x, y, z, [-s * 0.038, 0.052, -0.034], [s * 0.002, 0.063, -0.054], 0.012, 0.0102),
-      ),
-      0.009,
-    );
+    const tip = smin(bone(x, y, z, thumb[1], thumb[2]), bone(x, y, z, thumb[2], thumb[3]), 4);
+    return smin(d, tip, 2 + 8 * smooth(52, 23, y)) * 0.001;
   };
+  field.digits = [...fingers, thumb];
+  return field;
 }
 export const cuff = (x, y, z) => {
   const r = tab([[-0.46, 0.082], [-0.25, 0.068], [-0.09, 0.062], [-0.052, 0.054], [-0.038, 0.044], [0.004, 0.042]], y),
@@ -658,7 +701,7 @@ export function sheet(W, H, xr, y1, yr) {
   const pack = () => {
     const a = g.getImageData(0, 0, W, H).data,
       b = h.getImageData(0, 0, W, H).data,
-      o = new Uint8Array(a.buffer.slice(0));
+      o = new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
     for (let i = 0; i < o.length; i += 4) o[i + 3] = b[i];
     const t = new THREE.DataTexture(o, W, H);
     t.colorSpace = THREE.SRGBColorSpace;
