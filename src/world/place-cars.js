@@ -4,6 +4,7 @@ import { Q } from '../core/quality.js';
 import * as THREE from 'three';
 import { canvas, rng, tex } from '../core/utils.js';
 import { AREA, TOWN } from './area.js';
+import { catalog } from './catalog.js';
 import { inside } from './collision.js';
 import { makeAutos } from '../vehicles/cars.js';
 import { parkPlan, stalls } from './parking.js';
@@ -171,8 +172,16 @@ export async function placeCars({ D, G, breath, cam, drive, len, mainAt, scene, 
         o = e;
       }
     }
+    // gap не больше GAP: с таким запасом отрезки разложены по клеткам
+    const GAP = 2.2,
+      wayAt = catalog(way, ([a, b, w]) => [
+        Math.min(a[0], b[0]) - w - GAP,
+        Math.min(a[1], b[1]) - w - GAP,
+        Math.max(a[0], b[0]) + w + GAP,
+        Math.max(a[1], b[1]) + w + GAP,
+      ]);
     const onWay = (x, z, gap) =>
-      way.some(([a, b, w]) => {
+      wayAt(x, z).some(([a, b, w]) => {
         const dx = b[0] - a[0], dz = b[1] - a[1];
         const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)));
         return Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z) < w + gap;

@@ -411,7 +411,7 @@ export function makeForest({ scene, world, D, life, zoo, audio, say, api }) {
           inside0 = true;
           say('в лесу тихо. слишком тихо');
         }
-        if (!awake) wakeAll();
+        if (!awake && [...zombies, were].map(life.suit.ready).every(Boolean)) wakeAll();
       } else {
         out += dt;
         if (depth < 1) inside0 = false;

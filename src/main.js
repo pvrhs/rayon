@@ -72,12 +72,25 @@ import { makeGlass } from './world/glass.js';
 import { makeLamps } from './world/lamps.js';
 import { panes } from './world/building.js';
 import { inside } from './world/collision.js';
-import { ARRIVE, beyond, GRID, LIVELY, loadPlace, PLACE, PLACES, SPOTS, TOWN, travel } from './world/area.js';
+import {
+  ARRIVE,
+  beyond,
+  GRID,
+  LIVELY,
+  loadPlace,
+  lookAhead,
+  PLACE,
+  PLACES,
+  SPOTS,
+  TOWN,
+  travel,
+} from './world/area.js';
 import { makeOrchard } from './world/orchard.js';
 import { buildSteps, loadRelief, relief, rigid } from './world/terrain.js';
 import { buildHouses } from './world/build-houses.js';
 import { placeCars } from './world/place-cars.js';
 import { newYear } from './world/new-year.js';
+import { orderMaps } from './world/city-maps.js';
 import { plantTrees } from './world/plant-trees.js';
 import { placeSmall } from './world/place-small.js';
 import { buildHotel } from './world/hotel.js';
@@ -136,6 +149,16 @@ D.streets ??= await fetch('./data/streets.json').then((r) => (r.ok ? r.json() : 
 if (TOWN) D.city = await loadPlace(D, D.city, PLACES[PLACE].title);
 await new Promise((r) => setTimeout(r, 30));
 loadRelief(D);
+const maps = orderMaps(D);
+// Наряды и врачи нужны к входу в любом городе, соседи у подъезда только дома. Пусть потоки шьют их, пока страница
+// собирает двор: раньше их заказывали в самом конце, и загрузка стояла и ждала. Номера из списка PEOPLE
+const SQUAD = Q.lite
+  ? [51, 52, 53, 18, 19, 55, 57, 58, 57, 59, 60, 59, 61, 62, 61, 62]
+  : [51, 52, 53, 54, 18, 19, 55, 56, 57, 58, 57, 58, 59, 60, 59, 60, 61, 62, 61, 62, 61, 62];
+for (const k of new Set([...SQUAD, 20, 21, ...(TOWN ? [] : [6, 4, 0, 9, 22, 10, 2, 26, 27, 28, 24, 25, 33, 17])])) {
+  const o = PEOPLE[k];
+  orderPerson(o, { light: o.always ? o.always === 'light' : S.k === 'summer' && !o.own, lite: Q.lite });
+}
 D.roads.push({ k: 'footway', s: 'paving_stones', p: [[16, 232], [17.6, 226], [17, 220]] }); // плитка к банку
 for (const q of D.roads) if (q.k === 'footway' && besideStreet(q.p, D)) q.bike = true;
 D.roads.push(...findShortcuts(D, [[-205.1, 57.4], ...D.benches.map((b) => b.p || b)], relief));
@@ -187,6 +210,7 @@ const {
   walks,
 } = await buildHouses({ D, M, T, breath, scene, world });
 await breath(22);
+await relief.ready(); // край двора уже касается земли за ним: дальше нужны все высоты
 const G = buildGround(scene, D, T, M, walks, lite, porches);
 world.ground = G.height;
 world.grad = relief.grad;
@@ -218,6 +242,7 @@ const { city, flat2, forest, garden, lawn, near, plants, shops, trees } = await 
   len,
   lotG,
   mainAt,
+  maps,
   porches,
   roadDist,
   scene,
@@ -331,7 +356,8 @@ const tryReady = (q) => {
     return true;
   }
 };
-const warm = async (a, b) => {
+// wait: дождаться готовых. Без ожидания видеокарта собирает их сама, пока страница занята другим
+const warm = async (a, b, wait = true) => {
   if (touch) return;
   // шейдеры зависят от того, куда идёт кадр: в картинку с запасом яркости или сразу на экран
   const t0 = performance.now(),
@@ -340,18 +366,18 @@ const warm = async (a, b) => {
   R.setRenderTarget(q0);
   R.compileAsync(scene, cam).catch(() => {}).then(() => {
     done = true;
+    q0?.dispose();
   });
   R.setRenderTarget(null);
+  if (!wait) return;
   const L = R.info.programs || [], n = L.length || 1;
   while (!done && performance.now() - t0 < 60000) {
     await breath(a + Math.round(((b - a) * L.filter(tryReady).length) / n));
     await new Promise((q) => setTimeout(q, 40));
   }
-  q0?.dispose();
 };
 R.shadowMap.needsUpdate = sun.castShadow;
-await warm(60, 69);
-mirror();
+await warm(60, 69, false);
 await breath(70);
 const lods = [];
 let lodN = 0; // объявлены заранее: настройки теней трогают их ещё до первого кадра
@@ -1144,7 +1170,7 @@ function move(dt) {
   }
   city.clamp(p);
 }
-let dip = 0, leaving = false;
+let dip = 0, leaving = false, lookN = 0;
 const land = (v) => {
   if (grab.flung > 0) {
     grab.flung = 0;
@@ -1468,13 +1494,7 @@ const standAt = () => {
         L.push({ x: q1.x, z: q1.z, a: s.yaw + (k === 14 ? 0.5 : -0.4), k, talk: 1 });
       }
     }
-    for (
-      const k of lite
-        ? [51, 52, 53, 18, 19, 55, 57, 58, 57, 59, 60, 59, 61, 62, 61, 62]
-        : [51, 52, 53, 54, 18, 19, 55, 56, 57, 58, 57, 58, 59, 60, 59, 60, 61, 62, 61, 62, 61, 62]
-    ) {
-      L.push({ x: A.x, z: A.z, a: 0, k });
-    }
+    for (const k of SQUAD) L.push({ x: A.x, z: A.z, a: 0, k });
     for (const k of [20, 21]) L.push({ x: A.x, z: A.z, a: 0, k });
   }
   return L;
@@ -4141,6 +4161,7 @@ function frame(dt) {
   nav.guide(t, p, !!life.ride?.car);
   if (!hub.on) nav.radar(t, p, yaw, speed, { n: law.stars });
   city.update(p, cam.position, scene.fog.density, cam);
+  if (playing && lookN++ % 60 === 0) lookAhead(p.x, p.z);
   if (playing && !leaving && !globalThis.STAY && !life.inside(p.x, p.z, p.y)) { // дошёл до края: дальше следующий кусок города
     const q = beyond(p.x, p.z);
     if (q) {
@@ -4644,7 +4665,15 @@ for (let n = Q.by(40, 40, 12, 8);;) {
   await shaders;
 }
 tiny.gather();
+const drawn = performance.now();
 frame(0.016);
+// Отражение двора на машинах это ещё шесть кадров подряд. Первый кадр прошёл быстро: снимем его, когда приглашение
+// войти уже на экране. Шёл долго (шейдеры собираются впервые или машина слабая): снимаем сейчас, иначе замрёт уже игра
+const swift = performance.now() - drawn < 700;
+if (!swift) {
+  await breath(99);
+  mirror();
+}
 R.shadowMap.needsUpdate = false;
 if (touch) await breath(99, 250);
 ready = true;
@@ -4658,6 +4687,12 @@ if (touch) {
 }
 $('go').textContent = (TOWN ? PLACES[PLACE].title + ': ' : '') + (touch ? 'нажми, чтобы войти' : 'кликни, чтобы войти');
 requestAnimationFrame(loop);
+if (swift) {
+  setTimeout(() => {
+    mirror();
+    autos.api.shadows();
+  }, 120);
+}
 // видеокарта отвалилась (на телефонах от нехватки памяти): не висим, а перезагружаемся полегче
 cv.addEventListener('webglcontextlost', (e) => {
   e.preventDefault();

@@ -767,9 +767,12 @@ export function makeTraffic({ scene, world, city, autos, life, nav, audio, say, 
     update(dt, t) {
       dt = Math.min(dt, 0.1);
       clock += dt;
-      if (first && clock > 1) {
-        first = false;
-        crowd.filter((_, i) => i % 2 === 0).forEach(settle);
+      if (first) {
+        const half = crowd.filter((_, i) => i % 2 === 0);
+        if (half.map(life.suit.ready).every(Boolean) && clock > 1) {
+          first = false;
+          half.forEach(settle);
+        }
       }
       if ((midT -= dt) < 0) {
         midT = 0.5;
@@ -788,7 +791,7 @@ export function makeTraffic({ scene, world, city, autos, life, nav, audio, say, 
       const loud = all.filter((c) => c.d < 90 && !(c.own && !c.own.by)).sort((a, b) => a.d - b.d);
       for (const k of [0, 1]) audio.road(k, loud[k]);
       for (const f of crowd) {
-        if (f.st === 'in' && (f.t -= dt) < 0) {
+        if (f.st === 'in' && (f.t -= dt) < 0 && life.suit.ready(f)) {
           const q = doors[Math.floor(Math.random() * doors.length)];
           if (Math.hypot(q[0] - A.x, q[1] - A.z) < 9) continue; // не из воздуха перед носом
           show(f, q[0], q[1]);

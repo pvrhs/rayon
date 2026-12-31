@@ -4,6 +4,7 @@ import { Q } from '../core/quality.js';
 import { MOOD } from '../core/config.js';
 import { box, clamp, merge, rod, thin } from '../core/utils.js';
 import { AREA } from './area.js';
+import { catalog, ringBox } from './catalog.js';
 import { distSeg, inside } from './collision.js';
 import { relief } from './terrain.js';
 import { setHaze } from '../render/haze.js';
@@ -163,7 +164,9 @@ export function buildNight({ scene, world, city, D, road, line, lite }) {
     w: 6.2,
     p: r.p,
   }));
-  const home = (x, z) => city.B.some((h) => Math.abs(h.x - x) < 150 && Math.abs(h.z - z) < 150 && inside(x, z, h.p));
+  const houseAt = catalog(city.B, (h) => ringBox(h.p));
+  const home = (x, z) =>
+    houseAt(x, z).some((h) => Math.abs(h.x - x) < 150 && Math.abs(h.z - z) < 150 && inside(x, z, h.p));
   const onRoad = makeRoadway(city.roads.filter((r) => r.c < 3), []); // столб на проезжей части не ставим
   for (const r of [...city.roads, ...own]) {
     if (r.door || r.sand) continue;

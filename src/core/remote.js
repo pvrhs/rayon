@@ -233,9 +233,9 @@ function pump() {
 }
 // Попросить поток посчитать. Отдаёт задание { done, value, error } или null, если потоков нет.
 // urgent: нужно прямо сейчас (человек у порога), такие идут без очереди.
-export function ask(name, args, urgent = false) {
+// key: чем задание отличается от других. Для больших данных задаём сами: склеивать их в строку долго.
+export function ask(name, args, urgent = false, key = name + '|' + args.join()) {
   if (!remote.on) return null;
-  const key = name + '|' + args.join();
   let job = open.get(key);
   if (job) {
     if (urgent && !job.urgent && !job.at) { // уже стоит в общей очереди: переставляем вперёд
@@ -256,6 +256,23 @@ export function ask(name, args, urgent = false) {
 }
 // сделать что-то, когда задание посчитано (или сразу, если оно уже готово)
 export const once = (job, fn) => (job.done ? fn(job) : job.then.push(fn));
+// Заказать то, что понадобится позже: страница пока занимается другим. Возвращает функцию, её зовут, когда дошла
+// очередь: она отдаёт обещание с ответом. Потоков нет или поток не справился: считаем здесь же и тогда же.
+// Это единственный вид заданий, которому можно передать массивы и простые объекты, а не только числа и строки.
+// urgent: понадобится скоро, такие идут вперёд картинок и людей. На слабом устройстве поток один, очередь там важна
+export const ahead = (name, args, urgent = false) => {
+  let job = ask(name, args, urgent, name);
+  return () =>
+    new Promise((done) => {
+      const got = (j) => {
+        const v = !j || j.error ? leaves.get(name)(...args) : j.value;
+        job = args = null; // ответ бывает на десятки мегабайт: отдали и забыли
+        done(v);
+      };
+      if (job) once(job, got);
+      else got(null);
+    });
+};
 // Дождаться всех заданий, что уже отправлены (при загрузке: всё, что нужно к первому кадру)
 export const settled = () =>
   new Promise((done) => {

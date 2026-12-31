@@ -14,6 +14,7 @@
 <script type="importmap">{ "imports": { "three": "./node_modules/three/build/three.module.js", "three/addons/": "./node_modules/three/examples/jsm/" } }</script>
 </head>
 <body>
+<script>/* переезд в другой город: карту просим сразу, пока качается сама игра. Имя файла оставила travel в src/world/area.js */ try { const url = sessionStorage.getItem('rayon.map'); if (url) globalThis.RAYON_MAP = { url, data: fetch(url).then((r) => r.ok ? r.json() : null).catch(() => null) }; } catch (e) { /* хранилища нет: карту попросит игра */ }</script>
 <script>/* пока игра грузится, телефону стоймя нужна своя раскладка; дальше её ведёт main.js */ if (innerWidth <= 760 && innerHeight > 520) document.documentElement.classList.add('tall');</script>
 <div id="start" role="button" tabindex="0" aria-label="Войти">
   <h1>районщик</h1>

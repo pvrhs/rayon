@@ -132,11 +132,10 @@ const topMat = memo((c) => cloth(hoodieTex(!!c, LITE), RT, c || '#fff')),
   legMat = memo((c) => cloth(pantsTex(!!c, LITE), RP, c || '#fff')),
   fpMat = memo((c) => cloth(hoodieTex(!!c, LITE), RT, c || '#fff', [0.42, 1.28, 0]));
 const upMat = memo((c) => cloth(hoodieTex(!!c, LITE), RT, c || '#fff', [0, 1.24, 0])),
-  upGeo = memo(() =>
+  upGeo = slow(() =>
     skinOf(hoodUp, [-0.155, -0.09, -0.19], [0.155, 0.37, 0.15], LITE ? 0.0095 : 0.0062, {
       ao: { r: [[0.012, 0.35], [0.035, 0.35]], f: hoodUp },
-    })
-  ),
+    }), 'капюшон'),
   tone = (t) => {
     const c = SKIN[t]?.[1];
     if (!c) return new THREE.Color(1, 1, 1);
@@ -559,6 +558,7 @@ export function orderHero(src) {
   if (hk) coatGeo.want(hk);
   if (pk) legGeo.want(pk);
   if (face) personMaterial.want(face, false, false, true);
+  if (!HATS[look[13]][2] && HEADS[look[0]][1]?.hat === 'hood') upGeo.want();
 }
 export function* warmHero(src) {
   const look = cleanLook(src),
@@ -600,7 +600,7 @@ export function* warmHero(src) {
   }
   yield;
   if (!HD) maskGeo();
-  else if (HD.hat === 'hood') upGeo();
+  else if (HD.hat === 'hood') yield* upGeo.steps();
   yield;
 }
 const USE = new Map(); // сколько персонажей носят это лицо: ненужные картинки выкидываем

@@ -1,5 +1,7 @@
 // Какое место на карте открыто и где его границы. Отдельным файлом: его читают свет, земля и город, друг от друга они не зависят.
 // Двор стоит в начале координат всегда. Другой город лежит восточнее, за туманом, и грузится своим файлом data/places/<имя>.json.
+import { Q } from '../core/quality.js';
+
 export const PLACES = {
   home: { title: 'мой район', area: [-1950, 5600, -700, 2300] },
   hoiniki: {
@@ -80,8 +82,9 @@ for (let j = 0; j < GRID.nz; j++) {
   }
 }
 const SRC = (k) => PLACES[k].file || PLACES[k].of || k; // из какого файла карта
+const mapOf = (k) => `./data/places/${SRC(k)}.json`;
 const wanted = () => {
-  if (typeof document === 'undefined') return 'home'; // фоновый поток
+  if (typeof document === 'undefined') return Q.given?.place || 'home'; // фоновый поток: место сообщила страница
   let k = new URLSearchParams(location.search).get('town');
   try {
     k ||= sessionStorage.getItem('rayon.place');
@@ -89,6 +92,7 @@ const wanted = () => {
   return Object.hasOwn(PLACES, k || '') ? k : 'home';
 };
 export const PLACE = wanted();
+Q.share.place = PLACE;
 export const TOWN = PLACE !== 'home';
 export const LIVELY = PLACES[PLACE].lively || null; // в этом городе живут люди и ходят машины
 const [x0, x1, z0, z1] = PLACES[PLACE].area;
@@ -141,6 +145,7 @@ export const ARRIVE = (() => {
 export function travel(k, at = null, yaw = 0, car = null) {
   try {
     sessionStorage.setItem('rayon.place', k);
+    sessionStorage.setItem('rayon.map', k === 'home' ? '' : mapOf(k)); // какой файл просить сразу: см. src/index.html
     if (at) sessionStorage.setItem('rayon.at', JSON.stringify({ k, at, yaw, car }));
   } catch { /* хранилища нет: уедем через адрес */ }
   const u = new URL(location.href);
@@ -152,6 +157,18 @@ export function travel(k, at = null, yaw = 0, car = null) {
   if (!kept) u.searchParams.set('town', k);
   if (u.href === location.href) location.reload();
   else location.href = u.href;
+}
+
+// Подходим к краю: карту соседнего куска качаем заранее, браузер запомнит её на десять минут и при переходе не будет
+// ждать сеть. Каждый файл один раз
+const asked = new Set([SRC(PLACE)]);
+export function lookAhead(x, z, R = 260) {
+  for (const [i, j] of [[R, 0], [-R, 0], [0, R], [0, -R]]) {
+    const q = beyond(x + i, z + j), file = q && q.k !== 'home' && SRC(q.k);
+    if (!file || asked.has(file)) continue;
+    asked.add(file);
+    fetch(mapOf(q.k), { priority: 'low' }).then((r) => r.blob()).catch(() => {}); // не вышло: скачает сам переход
+  }
 }
 
 // Из файла куска берём только свой участок
@@ -197,9 +214,16 @@ function cut(T) {
 // Карта города. От своей карты остаётся только то, что вплотную к двору: сам двор стоит всегда, на нём держится вся игра
 const NEAR = 700;
 export async function loadPlace(D, C, title) {
-  const r = await fetch(`./data/places/${SRC(PLACE)}.json`);
-  if (!r.ok) throw new Error(`не скачался город «${title}»`);
-  const T = cut(await r.json()), by = (q, s) => Math.max(Math.abs(q[s]), Math.abs(q[s + 1])) < NEAR * 10;
+  // страница могла попросить карту раньше, чем скачалась сама игра
+  const url = mapOf(PLACE), early = globalThis.RAYON_MAP;
+  let raw = early?.url === url ? await early.data : null;
+  if (!raw) {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(`не скачался город «${title}»`);
+    raw = await r.json();
+  }
+  globalThis.RAYON_MAP = null;
+  const T = cut(raw), by = (q, s) => Math.max(Math.abs(q[s]), Math.abs(q[s + 1])) < NEAR * 10;
   const far = D.relief.far, a = {}, keep = {};
   for (const k of new Set([...Object.keys(C.a), ...Object.keys(T.a)])) {
     keep[k] = (C.a[k] || []).map((_, i) => i).filter((i) => by(C.a[k][i], 0));

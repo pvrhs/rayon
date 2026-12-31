@@ -170,6 +170,7 @@ export function makeAutos({ scene, world, fx, list, thaw, near: NEAR = 12, start
       ) => [o.pos.x + u * c - v * s, o.pos.z + u * s + v * c]);
     P.forEach((p, i) => {
       const q = P[(i + 1) % 4], g = o.segs[i];
+      if (g.ax !== p[0] || g.az !== p[1] || g.bx !== q[0] || g.bz !== q[1]) world.wallGrid.astray(g);
       g.ax = p[0];
       g.az = p[1];
       g.bx = q[0];

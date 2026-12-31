@@ -1,21 +1,24 @@
-import { indexed, lean } from '../render/geometry.js';
+import { lean } from '../render/geometry.js';
 import { Q } from '../core/quality.js';
 import * as THREE from 'three';
 import { canvas, clamp, rng, thin } from '../core/utils.js';
 import { relief } from './terrain.js';
 import { cityDetails } from './city-details.js';
+import { dec, GC, gh, gw } from './city-maps.js';
 import { placeKits } from './yard-kits.js';
 import { placeFarm } from './homestead.js';
 import { AREA, PLACE, PLACES, TOWN } from './area.js';
 import { GROVE, openGround, PLOTS, special, TILED } from './town-landmarks.js';
 import { houseRoof, WALLS } from './town.js';
 import { LANES, planted, ROWS, sandy, SOIL, WOODS } from './town-street.js';
-import { BLUFF, HERE as BYRIVER, LIFE, PLOT_LANES, PLOT_TREES, SANDS } from './village-plot.js';
+import { HERE as BYRIVER, LIFE, PLOT_LANES, PLOT_TREES, SANDS } from './village-plot.js';
 import { EXTRA } from '../core/config.js';
 import { N } from './daytime.js';
 import { S } from '../core/seasons.js';
 import { makeRoadway } from './roadway.js';
 import { onPlan, parkPlan } from './parking.js';
+import { DOTS, patch, sewPatch } from './patches.js';
+import { besideAny, catalog, insideAny, ringBox } from './catalog.js';
 import { distSeg, inside } from './collision.js';
 import { findArches, underArch } from './arches.js';
 import { buildReeds, canalRuns, pondRing, ring, shoreLines } from './shore.js';
@@ -24,24 +27,9 @@ import { buildSigns, CAFE, markHuts, shopSpots } from './city-shops.js';
 // Большая карта вокруг двора: дома, улицы, вода, зелень. Двор внутри квадрата ±300 построен отдельно и подробно.
 export { AREA };
 export const IN = 299.6;
-const dec = (q, s = 0) => {
-  const o = [];
-  let x = 0, y = 0;
-  for (let i = s; i < q.length; i += 2) {
-    x += q[i];
-    y += q[i + 1];
-    o.push([x / 10, y / 10]);
-  }
-  return o;
-};
 // городские дома, которые заходят на землю двора: им нужны и место без деревьев, и тень у стен
 export const cityRings = (D) =>
   D.city.b.map((q) => dec(q, 2)).filter((P) => P.some((p) => Math.max(Math.abs(p[0]), Math.abs(p[1])) < 306));
-// GC: клетка карты «что где лежит», метров. Город большой, на телефоне клетка чуть крупнее
-const GC = Math.max(
-  Q.by(2, 2.5, 3, 3.5),
-  Math.sqrt((AREA.x1 - AREA.x0) * (AREA.z1 - AREA.z0) / Q.by(9e6, 6e6, 4e6, 3e6)),
-);
 const THIN = Q.by(0, 0.25, 0.25, 0.55); // какую долю деревьев в лесу и на пустырях пропускаем, чтобы слабому было легче
 const LEAFY = PLACES[PLACE].of === 'gomel'; // здесь в парке и у реки липы, клёны и берёзы, а не сосны
 const FH = 2.8, CELL = 260, SEE = 640;
@@ -244,8 +232,17 @@ function facades(size) {
   return thin(t);
 }
 
-export function buildCity({ scene, D, T, world, trees, lite }) {
-  const C = D.city, r = rng(2027), W2 = AREA.x1 - AREA.x0, H2 = AREA.z1 - AREA.z0;
+export async function buildCity({ scene, D, T, world, trees, lite, breath, maps }) {
+  // Город строится секунду, на слабой машине и пять. Одним куском страница на это время висела бы, поэтому
+  // между делами и внутри длинных перечней отдыхаем. На порядок работы паузы не влияют
+  let since = performance.now();
+  const tired = () => performance.now() - since > 40;
+  const rest = async (part) => { // part: какая доля города готова
+    if (!tired()) return;
+    await breath(42 + Math.round(part * 5));
+    since = performance.now();
+  };
+  const C = D.city, r = rng(2027);
   const B = C.b.map((q) => ({ st: q[0], lv: q[1], p: dec(q, 2) })),
     roads = C.r.map((q) => ({ c: q[0], w: q[1] / 10, ln: q[2], p: dec(q, 3) })),
     A = {};
@@ -254,53 +251,10 @@ export function buildCity({ scene, D, T, world, trees, lite }) {
     for (const q of [...LANES, ...PLOT_LANES]) roads.push(q);
   }
   for (const k in C.a) A[k] = C.a[k].map((q) => dec(q));
-  const canal = A.canal || [];
-  // ── что где лежит ──
-  const gw = Math.round(W2 / GC),
-    gh = Math.round(H2 / GC),
-    layer = (draw) => {
-      const [c, g] = canvas(gw, gh, true);
-      g.fillStyle = '#000';
-      g.fillRect(0, 0, gw, gh);
-      g.lineCap = g.lineJoin = 'round';
-      g.globalCompositeOperation = 'lighter';
-      const X = (x) => (x - AREA.x0) / GC,
-        Z = (z) => (z - AREA.z0) / GC,
-        path = (p) => {
-          g.beginPath();
-          p.forEach((q, i) => g[i ? 'lineTo' : 'moveTo'](X(q[0]), Z(q[1])));
-        };
-      draw({
-        fill: (p, col) => {
-          g.fillStyle = col;
-          path(p);
-          g.closePath();
-          g.fill();
-        },
-        line: (p, w, col) => {
-          g.strokeStyle = col;
-          g.lineWidth = w / GC;
-          path(p);
-          g.stroke();
-        },
-      });
-      const data = g.getImageData(0, 0, gw, gh).data;
-      c.width = c.height = 0;
-      return data;
-    };
-  let m1 = layer((d) => {
-    for (const b of B) {
-      d.fill(b.p, '#f00');
-      d.line([...b.p, b.p[0]], 5, '#f00');
-      if (b.lv > 1 || b.st === 3) d.line([...b.p, b.p[0]], 2.6, '#f0f'); // на отмостке трава не растёт
-    }
-    for (const q of roads) if (q.c < 3) d.line(q.p, q.w, '#0f0');
-    for (const p of A.lot) d.fill(p, '#0f0');
-    for (const q of roads) if (q.c > 2) d.line(q.p, q.w + 1, '#00f');
-    // в воде ни травы, ни деревьев
-    for (const p of A.water) d.fill(p, '#00f');
-    for (const p of canal) d.line(p, 7.5, '#00f');
-  });
+  const canal = A.canal || [], inWater = insideAny(A.water);
+  // ── что где лежит ── посчитал фоновый поток, пока собирался двор: см. city-maps.js
+  let { m1, m2, m3 } = maps;
+  await rest(0.1);
   const at = (m, x, z, ch) => {
     const i = Math.floor((x - AREA.x0) / GC), j = Math.floor((z - AREA.z0) / GC);
     return i < 0 || j < 0 || i >= gw || j >= gh ? 0 : m[(j * gw + i) * 4 + ch];
@@ -311,21 +265,18 @@ export function buildCity({ scene, D, T, world, trees, lite }) {
     cell = (x, z) => {
       const k = Math.floor((x - AREA.x0) / CELL) * 100 + Math.floor((z - AREA.z0) / CELL);
       let c = cells.get(k);
-      if (!c) cells.set(k, c = { g: { P: [], K: [], Q: [] }, b: { P: [], N: [], U: [], S: [], C: [], I: [] } });
+      if (!c) cells.set(k, c = { g: patch(), b: { P: [], N: [], U: [], S: [], C: [], I: [] } });
       return c;
     };
   let press = null, sag = () => 0; // sag: насколько нарисованная земля ниже (минус) настоящей
-  const tri = (kind, a, b, c, q) => {
+  const tri = (kind, a, b, c) => {
       if (kind && press) {
-        const h = [a, b, c].map((p) => relief.at(p[0], p[1]) - (kind === 9 ? p[6] || 0 : 0));
-        for (
-          const [i, j, k] of [[1, 0, 0], [0, 1, 0], [0, 0, 1], [.5, .5, 0], [0, .5, .5], [.5, 0, .5], [.33, .33, .34]]
-        ) {
-          press(a[0] * i + b[0] * j + c[0] * k, a[1] * i + b[1] * j + c[1] * k, h[0] * i + h[1] * j + h[2] * k);
+        const low = (p) => relief.at(p[0], p[1]) - (kind === 9 ? p[6] || 0 : 0), h0 = low(a), h1 = low(b), h2 = low(c);
+        for (const [i, j, k] of DOTS) {
+          press(a[0] * i + b[0] * j + c[0] * k, a[1] * i + b[1] * j + c[1] * k, h0 * i + h1 * j + h2 * k);
         }
       }
-      const o = cell((a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3).g;
-      (o.L ||= []).push([kind, a, b, c, q]);
+      cell((a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3).g[kind].push(a, b, c);
     },
     zone = (p) => Math.max(Math.abs(p[0]), Math.abs(p[1])) < 450,
     town = (p) => p[0] > AREA.x0 && p[0] < AREA.x1 && p[1] > AREA.z0 && p[1] < AREA.z1,
@@ -395,7 +346,14 @@ export function buildCity({ scene, D, T, world, trees, lite }) {
   // Проспект на карте это две линии, туда и обратно. Ищем у каждой вторую половину: тогда двойная сплошная
   // одна, посередине, а не по одной на каждой половине, и полосы половин не наезжают друг на друга
   {
-    const big = roads.filter((q) => q.c === 0);
+    const big = roads.filter((q) => q.c === 0), sides = [];
+    for (const o of big) for (let j = 1; j < o.p.length; j++) sides.push([o.p[j - 1], o.p[j], o]);
+    const sideAt = catalog(sides, ([c, e]) => [
+      Math.min(c[0], e[0]) - 25,
+      Math.min(c[1], e[1]) - 25,
+      Math.max(c[0], e[0]) + 25,
+      Math.max(c[1], e[1]) + 25,
+    ]);
     for (const q of big) {
       let got = 0, n = 0, sum = 0;
       for (let i = 1; i < q.p.length; i++) {
@@ -404,15 +362,13 @@ export function buildCity({ scene, D, T, world, trees, lite }) {
         for (let s = Math.min(6, l / 2); s < l; s += 24) {
           const x = a[0] + ux * s, z = a[1] + uz * s;
           let best = 24;
-          for (const o of big) {
+          for (const [c, e, o] of sideAt(x, z)) {
             if (o === q) continue;
-            for (let j = 1; j < o.p.length; j++) {
-              const c = o.p[j - 1], e = o.p[j], vx = e[0] - c[0], vz = e[1] - c[1], L = Math.hypot(vx, vz) || 1;
-              if ((vx * ux + vz * uz) / L > -0.94) continue;
-              const t = ((x - c[0]) * vx + (z - c[1]) * vz) / L;
-              if (t < -4 || t > L + 4) continue;
-              best = Math.min(best, Math.abs((x - c[0]) * vz - (z - c[1]) * vx) / L);
-            }
+            const vx = e[0] - c[0], vz = e[1] - c[1], L = Math.hypot(vx, vz) || 1;
+            if ((vx * ux + vz * uz) / L > -0.94) continue;
+            const t = ((x - c[0]) * vx + (z - c[1]) * vz) / L;
+            if (t < -4 || t > L + 4) continue;
+            best = Math.min(best, Math.abs((x - c[0]) * vz - (z - c[1]) * vx) / L);
           }
           n++;
           if (best > 5 && best < 24) got++, sum += best;
@@ -421,6 +377,7 @@ export function buildCity({ scene, D, T, world, trees, lite }) {
       if (got > n * 0.6) q.twin = sum / got;
     }
   }
+  await rest(0.15);
   const halfW = (q) => q.twin && q.twin < q.w && q.twin > q.w - 4 ? q.twin : q.w;
   // Карта режет улицу на куски разной ширины. Кусок, который её продолжает, даёт стыку общий угол и общую ширину,
   // иначе на дороге ступенька и клин травы
@@ -612,6 +569,7 @@ export function buildCity({ scene, D, T, world, trees, lite }) {
     }
   }
   for (const q of roads) {
+    if (tired()) await rest(0.2);
     if (q.c > 2) continue;
     Object.assign(q.join, { w: halfW(q) });
     if (q.sand) continue;
@@ -654,14 +612,17 @@ export function buildCity({ scene, D, T, world, trees, lite }) {
     const under = makeRoadway(roads.filter((q) => q.c < 3), A.lot);
     const cutOff = (q) => {
       const D = [], out = [];
+      let any = false;
       q.p.forEach((p, i) => {
         const a = q.p[i - 1], n = i ? Math.ceil(Math.hypot(p[0] - a[0], p[1] - a[1]) / 0.5) || 1 : 1;
         for (let k = i ? 1 : n; k <= n; k++) {
           const v = i && k < n ? [a[0] + ((p[0] - a[0]) * k) / n, a[1] + ((p[1] - a[1]) * k) / n] : p;
-          D.push({ v, node: k === n, on: under(v[0], v[1]) });
+          const on = under(v[0], v[1]);
+          any ||= on;
+          D.push({ v, node: k === n, on });
         }
       });
-      if (!D.some((o) => o.on)) return [[q.p, null]];
+      if (!any) return [[q.p, null]];
       for (let i = 0; i < D.length;) {
         if (D[i].on) {
           i++;
@@ -681,6 +642,7 @@ export function buildCity({ scene, D, T, world, trees, lite }) {
       return out;
     };
     for (const q of roads) {
+      if (tired()) await rest(0.25);
       if (q.c < 3) continue;
       const foot = q.c === 3, k = foot ? kind(q) : 0;
       for (const [P, dip] of cutOff(q)) ribbon(foot ? 2 : 7, P, foot ? q.w + 0.3 : q.w, k, [], dip);
@@ -690,12 +652,14 @@ export function buildCity({ scene, D, T, world, trees, lite }) {
   const paved = makeRoadway(roads.filter((q) => q.c < 3), A.lot);
   // отмостка: метровая полоса вдоль стен, где плитами, где старым асфальтом. Полполосы прячется под домом
   for (const h of B) {
+    if (tired()) await rest(0.3);
     if (h.lv < 2 && h.st !== 3) continue;
     const P = ring(h.p), a = P[0], b = P[1], m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
     ribbon(11, [m, ...P.slice(1), m], 2.1, Math.abs(Math.round(a[0] * 7 + a[1] * 3)) % 5 < 2 ? 2 : 0);
   }
   // бордюр стоянки: узкая полоса снаружи по краю, на въезде и у соседней стоянки разрыв
   for (const p of A.lot) {
+    if (tired()) await rest(0.3);
     const R = ring(p), n = R.length - 1;
     for (let i = 0; i < n; i++) {
       const a = R[i], b = R[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -713,10 +677,12 @@ export function buildCity({ scene, D, T, world, trees, lite }) {
     }
   }
   for (const p of A.lot) {
+    if (tired()) await rest(0.35);
     const plan = parkPlan(p, asphalt);
     poly(3, p, plan ? plan.code : 0, plan);
   }
   for (const q of roads) {
+    if (tired()) await rest(0.4);
     if (q.c < 3) {
       if (q.sand) ribbon(4, q.p, halfW(q) + 3.4, -7, q.join);
       else ribbon(4, q.p, halfW(q), q.c === 0 ? Math.max(2, q.ln) + (q.twin ? 0.25 : 0) : q.c === 1 ? 2 : 0, q.join);
@@ -732,6 +698,7 @@ export function buildCity({ scene, D, T, world, trees, lite }) {
   for (const q of canalRuns(A.water, canal)) ribbon(6, q.p, 8.2, q.y);
   const shore = shoreLines(A.water, canal);
   for (const q of shore) ribbon(9, q.p, 6, q.level);
+  await rest(0.45);
   // ближайшая точка на дорогах класса не ниже top
   const beside = (x, z, top) => {
     let e = null;
@@ -840,6 +807,7 @@ export function buildCity({ scene, D, T, world, trees, lite }) {
       }
     }
   }
+  await rest(0.45);
   // ── перекрёстки: полосы и линия края через пересечение не идут ──
   if (TOWN) {
     const at = new Map(), key = (p) => Math.round(p[0] * 5) * 1e6 + Math.round(p[1] * 5);
@@ -886,7 +854,6 @@ export function buildCity({ scene, D, T, world, trees, lite }) {
       });
     }
   }
-  const LAY = [0, 1, 2, 3, 4, 3, 0.7, 1.5, 4.6, 1.3, 3.05, 1.9, 4.25];
   const flow = { value: 0 },
     zenith = { value: new THREE.Vector3(1, 1, 1) },
     gm = new THREE.MeshStandardMaterial({ roughness: 1 });
@@ -1104,12 +1071,14 @@ else if (k == 6. || k == 9.) { // вода: глубина, муть у бере
       doors.push([x, z, nx, nz, 0, h, seat]);
     }
   };
+  await rest(0.5);
   const slabs = [], seats = [], hard = [], mouths = []; // mouths: у арок ни лавок, ни кустов
   const arches = findArches(B, roads);
   let made = 0;
   if (!TOWN) markHuts(B, asphalt); // в другом городе магазины отмечены на карте
   else for (const [i, k] of D.town.shops) B[D.town.first + i].shop = k;
   for (const h of B) {
+    if (tired()) await rest(0.55);
     const P = h.p, n = P.length, cx = P.reduce((s, p) => s + p[0], 0) / n, cz = P.reduce((s, p) => s + p[1], 0) / n;
     h.x = cx;
     h.z = cz;
@@ -1533,8 +1502,9 @@ else if (k == 6. || k == 9.) { // вода: глубина, муть у бере
       ).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = gR;')
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += gLit;');
   };
+  await rest(0.6);
   const reeds = (() => { // камыш не лезет на дороги и дорожки
-    const near = new Map(), key = (x, z) => Math.floor(x / 20) + ',' + Math.floor(z / 20);
+    const near = new Map(), key = (x, z) => Math.floor(x / 20) * 65536 + Math.floor(z / 20);
     for (const q of roads) {
       for (let i = 1; i < q.p.length; i++) {
         const a = q.p[i - 1], b = q.p[i], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 8), seen = new Set();
@@ -1554,16 +1524,17 @@ else if (k == 6. || k == 9.) { // вода: глубина, муть у бере
       (x, z) => (near.get(key(x, z)) || []).some((s) => distSeg(x, z, s[0], s[1]) < s[2]),
     );
   })();
+  await rest(0.6);
   // ── от каждого подъезда дорожка до ближайшего асфальта или тропинки ──
   {
     const feet = makeRoadway(roads.filter((q) => q.c > 2).map((q) => ({ p: q.p, w: q.w + 0.3 })), []),
-      wet = (x, z) =>
-        A.water.some((p) => inside(x, z, p)) ||
-        canal.some((p) => p.some((v, i) => i && distSeg(x, z, p[i - 1], v) < 6)),
-      sand = [...A.pitch, ...A.yard],
+      byCanal = besideAny(canal, 6),
+      wet = (x, z) => inWater(x, z) || byCanal(x, z),
+      onSand = insideAny([...A.pitch, ...A.yard]),
       made = [],
       own = new Map();
     for (const o of doors) {
+      if (tired()) await rest(0.65);
       if (o[4]) continue;
       const [x, z, nx, nz, , h] = o;
       let d = 0;
@@ -1574,7 +1545,7 @@ else if (k == 6. || k == 9.) { // вода: глубина, муть у бере
           break;
         }
         // своя отмостка кончается в пяти метрах, дальше это уже чужой дом
-        if ((v > 5.5 && at(m1, X, Z, 0) > 60) || sand.some((p) => inside(X, Z, p)) || (v % 2 === 0 && wet(X, Z))) break;
+        if ((v > 5.5 && at(m1, X, Z, 0) > 60) || onSand(X, Z) || (v % 2 === 0 && wet(X, Z))) break;
       }
       (own.get(h) || own.set(h, []).get(h)).push({ x, z, nx, nz, d });
     }
@@ -1601,7 +1572,7 @@ else if (k == 6. || k == 9.) { // вода: глубина, муть у бере
         let ok = true;
         for (let i = 0; i <= n && ok; i++) {
           const X = a[0] + ((b[0] - a[0]) * i) / n, Z = a[1] + ((b[1] - a[1]) * i) / n;
-          ok = !inside(X, Z, h.p) && !wet(X, Z) && !sand.some((p) => inside(X, Z, p));
+          ok = !inside(X, Z, h.p) && !wet(X, Z) && !onSand(X, Z);
         }
         if (ok) add([[e.x + e.nx * 0.5, e.z + e.nz * 0.5], a, b], 1.7);
       }
@@ -1635,6 +1606,7 @@ else if (k == 6. || k == 9.) { // вода: глубина, муть у бере
   }
   for (const [x, z, nx, nz, c] of seats) extra.add('seat', x, Math.min(0.1, sag(x, z)), z, nx, nz, 1, c);
   for (const [k, c] of cells) {
+    if (tired()) await rest(0.7);
     const x = AREA.x0 + (Math.floor(k / 100) + 0.5) * CELL,
       z = AREA.z0 + ((k % 100) + 0.5) * CELL,
       one = (g, m) => {
@@ -1649,31 +1621,9 @@ else if (k == 6. || k == 9.) { // вода: глубина, муть у бере
         parts.push({ o, x: g.boundingSphere.center.x, z: g.boundingSphere.center.z, r: g.boundingSphere.radius });
         return o;
       };
-    if (c.g.L) {
-      const L = c.g.L.sort((a, b) => LAY[a[0]] - LAY[b[0]]),
-        n = L.length * 3,
-        P = new Float32Array(n * 3),
-        K = new Float32Array(n),
-        Q = new Float32Array(n * 4);
-      let i = 0;
-      for (const [kind, a, b, d] of L) {
-        const up = (b[1] - a[1]) * (d[0] - a[0]) - (b[0] - a[0]) * (d[1] - a[1]) > 0 ? [a, b, d] : [a, d, b];
-        for (const v of up) {
-          P[i * 3] = v[0];
-          P[i * 3 + 1] = LAY[kind] * 0.012 - (v[6] || 0);
-          P[i * 3 + 2] = v[1];
-          K[i] = kind;
-          Q.set([v[2], v[3], v[4], v[5]], i * 4);
-          i++;
-        }
-      }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.BufferAttribute(P, 3));
-      g.setAttribute('aK', new THREE.BufferAttribute(K, 1));
-      g.setAttribute('aQ', new THREE.BufferAttribute(Q, 4));
-      one(indexed(g), gm);
-      c.g = null;
-    }
+    const g = sewPatch(c.g);
+    if (g) one(g, gm);
+    c.g = null;
     if (c.b.I.length) {
       const b = c.b, g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(b.P, 3));
@@ -1687,6 +1637,7 @@ else if (k == 6. || k == 9.) { // вода: глубина, муть у бере
     }
   }
 
+  await rest(0.75);
   // ── магазины: витрины с вывесками, пилястры у двухэтажных ──
   const probe = (x, z, nx, nz) => { // сколько метров от стены до дороги или стоянки
     for (let d = 3; d < 34; d += 1.5) if (paved(x + nx * d, z + nz * d)) return d;
@@ -1723,6 +1674,7 @@ else if (k == 6. || k == 9.) { // вода: глубина, муть у бере
   }
   const signs = buildSigns(scene, stores, lite);
 
+  await rest(0.75);
   // ── деревья: лес густо, парки реже, дворы вразнобой, вдоль улиц рядами ──
   const trunks = new Map();
   let treeCount = 0;
@@ -1854,6 +1806,7 @@ else if (k == 6. || k == 9.) { // вода: глубина, муть у бере
       }
     }
   }
+  await rest(0.8);
   const fests = [];
   const yards = placeKits({
     fests,
@@ -1875,26 +1828,22 @@ else if (k == 6. || k == 9.) { // вода: глубина, муть у бере
     },
     road: paved,
   });
+  await rest(0.85);
   // частные дома в других городах: за каждым огород, сарай, теплица
   const orchard = [];
   const farm = TOWN
     ? (() => {
-      const own = B.filter((h) => h.st === 4 && h.x > AREA.x0 && !h.own?.open), C1 = 30, grid = new Map();
-      for (const h of B) {
-        if (h.x < AREA.x0 - 60) continue;
-        const k = Math.floor(h.x / C1) * 4096 + Math.floor(h.z / C1);
-        (grid.get(k) || grid.set(k, []).get(k)).push(h);
-      }
+      const own = B.filter((h) => h.st === 4 && h.x > AREA.x0 && !h.own?.open), C1 = 30;
+      // дома из своей клетки и восьми соседних
+      const houseAt = catalog(B.filter((h) => !(h.x < AREA.x0 - 60)), (h) => {
+        const x = (Math.floor(h.x / C1) + 0.5) * C1, z = (Math.floor(h.z / C1) + 0.5) * C1;
+        return [x - C1, z - C1, x + C1, z + C1];
+      }, C1);
       const near = (x, z) => {
-        const a = Math.floor(x / C1), b = Math.floor(z / C1);
         let best = null, d = 1e9;
-        for (let i = a - 1; i <= a + 1; i++) {
-          for (let j = b - 1; j <= b + 1; j++) {
-            for (const h of grid.get(i * 4096 + j) || []) {
-              const e = (h.x - x) ** 2 + (h.z - z) ** 2;
-              if (e < d) [d, best] = [e, h];
-            }
-          }
+        for (const h of houseAt(x, z)) {
+          const e = (h.x - x) ** 2 + (h.z - z) ** 2;
+          if (e < d) d = e, best = h;
         }
         return best;
       };
@@ -1940,21 +1889,11 @@ else if (k == 6. || k == 9.) { // вода: глубина, муть у бере
     })()
     : null;
   if (LIFE) { for (const k in farm.spots) farm.spots[k].push(...(LIFE[k] || [])); }
+  await rest(0.9);
   // Карты леса и дворов нужны только для расстановки. После неё оставляем
   // в памяти карту дорог, координаты для столкновений и готовые матрицы.
   {
-    const m2 = layer((d) => {
-      for (const p of A.wood) d.fill(p, '#f00');
-      for (const p of A.park) d.fill(p, '#0f0');
-      for (const p of [...A.water, ...A.pitch, ...A.yard, ...A.track, ...(A.field || []), ...SANDS]) d.fill(p, '#00f');
-      if (BYRIVER) d.line(BLUFF, 9, '#00f');
-      if (TOWN) { for (const q of D.town.x.rail) d.line(dec(q), 9, '#00f'); }
-      for (const p of canal) d.line(p, 9, '#00f');
-    });
-    const m3 = layer((d) => {
-      for (const b of B) d.line([...b.p, b.p[0]], 64, '#f00');
-      for (const q of roads) if (q.c < 3) d.line(q.p, 44, '#0f0');
-    });
+    await rest(0.92);
     // У каждого места свой случай, считаем его из номера места. Деревья у всех стоят одинаково,
     // и если на одном устройстве дерево не влезло, соседние от этого не сдвинутся
     let dice = 0;
@@ -1997,16 +1936,20 @@ else if (k == 6. || k == 9.) { // вода: глубина, муть у бере
       trees.addCity(+x.toFixed(2), +z.toFixed(2), k, s, Math.floor(r() * 3), r() * 6.28);
       treeCount++;
     };
-    const free = (x, z) =>
-      !(TOWN && (openGround(x, z) || planted(x, z))) && at(m1, x, z, 0) < 60 && at(m1, x, z, 1) < 60 &&
-      at(m1, x, z, 2) < 90 &&
-      at(m2, x, z, 2) < 60;
+    const free = (x, z) => {
+      const i = Math.floor((x - AREA.x0) / GC), j = Math.floor((z - AREA.z0) / GC), k = (j * gw + i) * 4;
+      return (i < 0 || j < 0 || i >= gw || j >= gh ||
+        (m1[k] < 60 && m1[k + 1] < 60 && m1[k + 2] < 90 && m2[k + 2] < 60)) &&
+        !(TOWN && (openGround(x, z) || planted(x, z)));
+    };
     const st = 9.5, small = TOWN && !D.town.big; // в маленьком городе вокруг домов огороды, а не аллеи
     for (let z = AREA.z0 + 5, i = 0; z < AREA.z1; z += st, i++) {
+      if (tired()) await rest(0.95);
       for (let x = AREA.x0 + 5, j = 0; x < AREA.x1; x += st, j++) {
         at0(i, j, 1);
-        const X = x + r.range(-4, 4), Z = z + r.range(-4, 4), a = r(), b = r(), thin = r(), big = r.range(0.8, 1.1);
+        const X = x + r.range(-4, 4), Z = z + r.range(-4, 4);
         if (Math.max(Math.abs(X), Math.abs(Z)) < 303 || !free(X, Z)) continue;
+        const a = r(), b = r(), thin = r(), big = r.range(0.8, 1.1);
         const wood = at(m2, X, Z, 0) > 128,
           park = at(m2, X, Z, 1) > 128,
           yard = at(m3, X, Z, 0) > 128,
@@ -2063,6 +2006,7 @@ else if (k == 6. || k == 9.) { // вода: глубина, муть у бере
     }
     const clear = (x, z) => (zeb.get(zk(x, z)) || []).every((o) => Math.hypot(o.x - x, o.z - z) > o.w / 2 + 5);
     for (const [n, q] of roads.entries()) {
+      if (tired()) await rest(0.97);
       if (q.c !== 1 && (q.c !== 2 || q.w < 6)) continue;
       at0(n, 0, 2);
       const main = r() < 0.6 ? 'linden' : 'maple', second = r() < 0.5;
@@ -2180,15 +2124,17 @@ else if (k == 6. || k == 9.) { // вода: глубина, муть у бере
   }
   // после расстановки от карты нужны только дороги и тротуары: два числа на клетку вместо четырёх, 7 МБ → 3.7
   const ways = new Uint8Array(gw * gh * 2);
-  for (let i = 0; i < gw * gh; i++) {
-    ways[i * 2] = m1[i * 4 + 1];
-    ways[i * 2 + 1] = m1[i * 4 + 2];
+  {
+    // клетка целиком одним числом: зелёный и синий лежат в его середине, это и есть дорога и тротуар
+    const from = new Uint32Array(m1.buffer), to = new Uint16Array(ways.buffer);
+    for (let i = 0; i < to.length; i++) to[i] = from[i] >>> 8;
   }
-  m1 = null;
+  m1 = m2 = m3 = null; // функции города живут, пока идёт игра, и держали бы карты целиком: каждая до 36 МБ
   const way = (x, z, ch) => {
     const i = Math.floor((x - AREA.x0) / GC), j = Math.floor((z - AREA.z0) / GC);
     return i < 0 || j < 0 || i >= gw || j >= gh ? 0 : ways[(j * gw + i) * 2 + ch] / 255;
   };
+  const solidAt = catalog(B.filter((h) => h.surf), (h) => ringBox(h.p));
   let n = 0, ex = 1e9, ez = 1e9; // после прыжка на другой край карты дома нужны сразу, а не через шесть кадров
   return {
     area: AREA,
@@ -2267,18 +2213,20 @@ else if (k == 6. || k == 9.) { // вода: глубина, муть у бере
     clear: (P) => {
       const X = P.map((q) => q[0]), Z = P.map((q) => q[1]);
       const x0 = Math.min(...X), x1 = Math.max(...X), z0 = Math.min(...Z), z1 = Math.max(...Z);
-      const near = B.filter((h) => h.surf && h.surf.x1 > x0 && h.surf.x0 < x1 && h.surf.z1 > z0 && h.surf.z0 < z1);
+      // дорожка, которая только упирается в стену, дом не режет
+      const meets = ({ surf: s }) => s.x1 > x0 && s.x0 < x1 && s.z1 > z0 && s.z0 < z1;
       return P.every((v, i) => {
         const a = P[Math.max(0, i - 1)], n = Math.ceil(Math.hypot(v[0] - a[0], v[1] - a[1]) / 2) || 1;
         for (let k = 1; k <= n; k++) {
           const x = a[0] + ((v[0] - a[0]) * k) / n, z = a[1] + ((v[1] - a[1]) * k) / n;
-          if (relief.depth(x, z) > 0.2 || near.some((h) => inside(x, z, h.p) && !underArch(h, x, z))) return false;
+          if (relief.depth(x, z) > 0.2) return false;
+          if (solidAt(x, z).some((h) => meets(h) && inside(x, z, h.p) && !underArch(h, x, z))) return false;
         }
         return true;
       });
     },
     reeds,
-    wet: (x, z) => A.water.some((p) => inside(x, z, p)),
+    wet: inWater,
     clamp(p) {
       p.x = clamp(p.x, AREA.x0 + 40, AREA.x1 - 40);
       p.z = clamp(p.z, AREA.z0 + 40, AREA.z1 - 40);

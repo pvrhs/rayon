@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { AREA, TOWN } from './area.js';
+import { leaf } from '../core/remote.js';
+import { catalog, ringTest } from './catalog.js';
 import { distSeg, inside } from './collision.js';
 
 // Земля за пределами двора. Высоты настоящие: спутниковая карта Copernicus, из которой убраны дома и лес
@@ -14,6 +16,18 @@ if (TOWN) { // другой город: та же сетка, растянута
 const ss = (a, b, x) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
+};
+// Расстояние до стен контура. Math.hypot здесь не зовём: он в 25 раз медленнее корня, а точек миллионы. Последний бит
+// не важен: высоты всё равно округляются до половинной точности
+const toRing = (x, z, p) => {
+  let best = 1e18;
+  for (let i = 0, n = p.length; i < n; i++) {
+    const a = p[i], b = p[i + 1 < n ? i + 1 : 0], dx = b[0] - a[0], dz = b[1] - a[1];
+    const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)));
+    const u = x - a[0] - dx * t, v = z - a[1] - dz * t, d = u * u + v * v;
+    if (d < best) best = d;
+  }
+  return Math.sqrt(best);
 };
 export const unpack = (q, s = 0) => {
   const o = [];
@@ -70,13 +84,42 @@ function satellite(q) {
   };
 }
 
-export function farRelief(C, sat, yard, HALF) {
-  const { n: N, w: W, cell, x0, z0 } = FAR, n = N / 2, w2 = W / 2, c = cell * 2;
-  // у каждого озера свой уровень, у канала он меняется по длине
+// высота двора в точке: сетка M на M точек, квадрат от -HALF до HALF
+export const yardMap = (F, M, HALF) => {
+  const S = M / (HALF * 2);
+  return (x, z) => {
+    const u = Math.min(M - 1.001, Math.max(0, (x + HALF) * S - 0.5)),
+      v = Math.min(M - 1.001, Math.max(0, (z + HALF) * S - 0.5)),
+      i = u | 0,
+      j = v | 0,
+      a = u - i,
+      b = v - j,
+      k = j * M + i;
+    return (F[k] * (1 - a) + F[k + 1] * a) * (1 - b) + (F[k + M] * (1 - a) + F[k + M + 1] * a) * b;
+  };
+};
+// вся вода карты: у каждого озера свой уровень, у канала он меняется по длине
+function waters(C, sat, yard, HALF) {
   const water = [
     ...C.a.water.map((q, i) => ({ p: unpack(q), area: true, y: sat.water[i] })),
     ...(C.a.canal || []).map((q, i) => ({ p: unpack(q), ys: sat.canal[i], y: Math.max(...sat.canal[i]) })),
   ];
+  for (const w of water) {
+    const X = w.p.map((p) => p[0]), Z = w.p.map((p) => p[1]);
+    Object.assign(w, { x0: Math.min(...X), x1: Math.max(...X), z0: Math.min(...Z), z1: Math.max(...Z) });
+    if (!w.area || w.x1 - w.x0 >= 60) continue;
+    w.pond = true; // прудик сам по себе, со своим уровнем
+    w.x = (w.x0 + w.x1) / 2, w.z = (w.z0 + w.z1) / 2;
+    if (Math.max(Math.abs(w.x), Math.abs(w.z)) < HALF) w.y = yard(w.x, w.z) - 0.7;
+  }
+  return water;
+}
+
+// Высоты всей земли за двором. Считает фоновый поток: это сотни миллисекунд, а странице пока есть чем заняться.
+// F0: карта двора M на M, к ней подводим край. Возвращает карту F и её же для видеокарты в половинной точности
+export const farHeights = leaf('дальний рельеф', (C, sat, F0, M, HALF) => {
+  const { n: N, w: W, cell, x0, z0 } = FAR, n = N / 2, w2 = W / 2, c = cell * 2, yard = yardMap(F0, M, HALF);
+  const water = waters(C, sat, yard, HALF);
   // ── расстояние до воды на сетке 8 м ──
   const dist = new Float32Array(w2 * n).fill(1e4), lev = new Float32Array(w2 * n), ponds = [];
   const seed = (x, z, r, y) => {
@@ -90,13 +133,8 @@ export function farRelief(C, sat, yard, HALF) {
     }
   };
   for (const w of water) {
-    const X = w.p.map((p) => p[0]), Z = w.p.map((p) => p[1]);
-    Object.assign(w, { x0: Math.min(...X), x1: Math.max(...X), z0: Math.min(...Z), z1: Math.max(...Z) });
-    if (w.area && w.x1 - w.x0 < 60) { // прудик сам по себе, со своим уровнем
-      const x = (w.x0 + w.x1) / 2, z = (w.z0 + w.z1) / 2;
-      if (Math.max(Math.abs(x), Math.abs(z)) < HALF) w.y = yard(x, z) - 0.7;
-      w.r = Math.max(w.x1 - w.x0, w.z1 - w.z0) / 2;
-      ponds.push({ x, z, ...w });
+    if (w.pond) {
+      ponds.push(w);
       continue;
     }
     const L = w.area ? [...w.p, w.p[0]] : w.p;
@@ -195,23 +233,26 @@ export function farRelief(C, sat, yard, HALF) {
         if (Math.max(Math.abs(A[0]), Math.abs(A[1])) < EDGE) continue;
         const dry = ss(60, 110, up(dist, (A[0] - x0) / c, (A[1] - z0) / c));
         if (dry <= 0 && !hold) continue;
-        each(
-          Math.min(A[0], B[0]) - R,
-          Math.max(A[0], B[0]) + R,
-          Math.min(A[1], B[1]) - R,
-          Math.max(A[1], B[1]) + R,
-          (k, x, z) => {
-            const t = Math.min(1, Math.max(0, ((x - A[0]) * dx + (z - A[1]) * dz) / l));
-            const d = Math.hypot(x - A[0] - dx * t, z - A[1] - dz * t);
-            if (d >= R) return;
-            if (hold && d < hw - (dry > 0 ? 0 : 1)) lane[k] = 1;
-            if (dry <= 0) return;
+        // Самое горячее место рельефа, миллионы клеток: цикл прямо здесь, без вызова функции на каждую, как в each
+        const ax = A[0], az = A[1], h0 = H[i - 1], h1 = H[i], lost = hw - (dry > 0 ? 0 : 1), RR = R * R;
+        const i0 = Math.max(0, Math.ceil((Math.min(ax, B[0]) - R - x0) / cell)),
+          i1 = Math.min(W - 1, Math.floor((Math.max(ax, B[0]) + R - x0) / cell)),
+          j1 = Math.min(N - 1, Math.floor((Math.max(az, B[1]) + R - z0) / cell));
+        for (let j = Math.max(0, Math.ceil((Math.min(az, B[1]) - R - z0) / cell)); j <= j1; j++) {
+          const z = z0 + j * cell;
+          for (let e = i0; e <= i1; e++) {
+            const x = x0 + e * cell, s = ((x - ax) * dx + (z - az) * dz) / l, t = s < 0 ? 0 : s > 1 ? 1 : s;
+            const u = x - ax - dx * t, v = z - az - dz * t, dd = u * u + v * v;
+            if (dd >= RR) continue;
+            const d = Math.sqrt(dd), k = j * W + e;
+            if (hold && d < lost) lane[k] = 1;
+            if (dry <= 0) continue;
             const w = (1 - ss(hw, R, d)) * dry * (hold ? ss(1.5, 5.5, hold[k]) : 1), q = w * w * w;
-            N1[k] += q * (H[i - 1] + (H[i] - H[i - 1]) * t);
+            N1[k] += q * (h0 + (h1 - h0) * t);
             N2[k] += q;
             if (w > top[k]) top[k] = w;
-          },
-        );
+          }
+        }
       }
     }
     for (let k = 0; k < N2.length; k++) if (N2[k] > 1e-9) F[k] += (N1[k] / N2[k] - F[k]) * top[k];
@@ -260,10 +301,7 @@ export function farRelief(C, sat, yard, HALF) {
     const L = [], cx = (ax + bx) / 2, cz = (az + bz) / 2;
     each(ax - 14, bx + 14, az - 14, bz + 14, (k, x, z) => {
       let d = 0;
-      if (!inside(x, z, p)) {
-        d = 99;
-        for (let i = 0; i < p.length; i++) d = Math.min(d, distSeg(x, z, p[i], p[(i + 1) % p.length]));
-      }
+      if (!inside(x, z, p)) d = Math.min(99, toRing(x, z, p));
       const u = x - cx, v = z - cz, h = F[k];
       if (d < 5) m++, sx += u, sz += v, sh += h, xx += u * u, zz += v * v, xz += u * v, xh += u * h, zh += v * h;
       if (d < 14) L.push(k, d, u, v);
@@ -312,10 +350,7 @@ export function farRelief(C, sat, yard, HALF) {
     const L = [], cx = (ax + bx) / 2, cz = (az + bz) / 2;
     each(ax - 9, bx + 9, az - 9, bz + 9, (k, x, z) => {
       let d = 0;
-      if (!inside(x, z, p)) {
-        d = 99;
-        for (let i = 0; i < p.length; i++) d = Math.min(d, distSeg(x, z, p[i], p[(i + 1) % p.length]));
-      }
+      if (!inside(x, z, p)) d = Math.min(99, toRing(x, z, p));
       if (d >= 9) return;
       const u = x - cx, v = z - cz, h = F[k];
       if (d < 3) m++, sx += u, sz += v, sh += h, xx += u * u, zz += v * v, xz += u * v, xh += u * h, zh += v * h;
@@ -418,6 +453,12 @@ export function farRelief(C, sat, yard, HALF) {
   }
   const O = new Uint16Array(W * N), hf = THREE.DataUtils;
   for (let k = 0; k < W * N; k++) F[k] = hf.fromHalfFloat(O[k] = hf.toHalfFloat(F[k]));
+  return { F, O };
+});
+
+// Ответы на вопросы про землю за двором по готовой карте высот
+export function farRelief({ F, O }, C, sat, yard, HALF) {
+  const { n: N, w: W, cell, x0, z0 } = FAR, water = waters(C, sat, yard, HALF);
   const at = (x, z) => {
     const u = Math.min(W - 1.001, Math.max(0, (x - x0) / cell)), v = Math.min(N - 1.001, Math.max(0, (z - z0) / cell));
     const i = u | 0, j = v | 0, a = u - i, b = v - j, k = j * W + i;
@@ -428,16 +469,29 @@ export function farRelief(C, sat, yard, HALF) {
     const w = water.find((w) => w.p[0][0] === p[0][0] && w.p[0][1] === p[0][1] && w.p.length === p.length);
     return w ? w.ys || w.y : FAR.level;
   };
+  // Глубину спрашивают каждый кадр для всех, кто ходит и ездит, а озёр в городе сотни и у реки тысячи сторон.
+  // Берём только воду рядом с точкой и те её берега, что ближе четырёх метров: дальше глубина уже наибольшая
+  const pools = water.map((w) => {
+    const L = w.p, sides = Array.from({ length: w.area ? L.length : L.length - 1 }, (_, i) => i);
+    const shore = catalog(sides, (i) => {
+      const a = L[i], b = L[(i + 1) % L.length];
+      return [Math.min(a[0], b[0]) - 4, Math.min(a[1], b[1]) - 4, Math.max(a[0], b[0]) + 4, Math.max(a[1], b[1]) + 4];
+    }, 16);
+    return { w, shore, has: w.area && ringTest(L) };
+  });
+  const poolAt = catalog(pools, ({ w }) => [w.x0 - 4, w.z0 - 4, w.x1 + 4, w.z1 + 4], 64);
   // насколько глубоко в этой точке: 0 это берег или мост
   const depth = (x, z) => {
     if (Math.max(Math.abs(x), Math.abs(z)) < 300) return 0;
+    const here = poolAt(x, z);
+    if (!here.length) return 0;
     const e = at(x, z);
     let best = 0;
-    for (const w of water) {
-      if (e > w.y + 0.35 || x < w.x0 - 4 || x > w.x1 + 4 || z < w.z0 - 4 || z > w.z1 + 4) continue;
-      const L = w.p, m = w.area ? L.length : L.length - 1;
+    for (const { w, shore, has } of here) {
+      if (e > w.y + 0.35) continue;
+      const L = w.p;
       let d = 1e9, y = w.y;
-      for (let i = 0; i < m; i++) {
+      for (const i of shore(x, z)) {
         const [ux, uz] = L[i], [vx, vz] = L[(i + 1) % L.length], q = distSeg(x, z, L[i], L[(i + 1) % L.length]);
         if (q >= d) continue;
         d = q;
@@ -446,7 +500,7 @@ export function farRelief(C, sat, yard, HALF) {
         y = w.ys[i] + (w.ys[i + 1] - w.ys[i]) * Math.min(1, Math.max(0, ((x - ux) * dx + (z - uz) * dz) / l));
       }
       if (e > y + 0.35) continue;
-      const t = w.area ? (inside(x, z, L) ? d : 0) : 3.25 - d;
+      const t = w.area ? (has(x, z) ? d : 0) : 3.25 - d;
       if (t <= 0) continue;
       best = Math.max(best, t);
     }

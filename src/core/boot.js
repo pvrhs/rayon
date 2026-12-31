@@ -47,11 +47,19 @@ for (const k of ['keydown', 'mousedown', 'click', 'wheel', 'pointerdown', 'touch
   addEventListener('error', trip);
   addEventListener('unhandledrejection', trip);
 }
+// Пауза без задержки: setTimeout внутри setTimeout браузер придерживает на 4 мс, а пауз при сборке города десятки
+const gate = new MessageChannel(), waiting = [];
+gate.port1.onmessage = () => waiting.shift()();
+const pause = () =>
+  new Promise((done) => {
+    waiting.push(done);
+    gate.port2.postMessage(0);
+  });
 let rested = 0;
 export const breath = (n, ms = 90) => {
   $('go').textContent = `${TOWN ? 'едем: ' + PLACES[PLACE].title : 'собираю двор'}: ${n}%`;
   boot.tidy?.(); // готовые картинки сразу на видеокарту, пока их холсты не накопились в памяти
-  if (!touch) return document.hidden ? null : new Promise((q) => setTimeout(q, 0));
+  if (!touch) return document.hidden ? null : pause();
   // только что уступали, работы с тех пор почти не было: ждать кадр ещё раз незачем
   const worked = performance.now() - rested;
   if (worked < 20) return null;

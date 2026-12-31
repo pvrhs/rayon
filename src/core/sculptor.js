@@ -7,3 +7,5 @@ import * as clothes from '../characters/clothes.js';
 import * as hero from '../characters/hero.js';
 import * as cars from '../vehicles/car-shapes.js';
 import * as textures from '../render/textures.js';
+import * as relief from '../world/far-relief.js';
+import * as maps from '../world/city-maps.js';

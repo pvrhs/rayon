@@ -135,7 +135,8 @@ function chains(pieces) {
       const end = p.at(-1), prev = p.at(-2);
       let best = null, limit = 0.75;
       for (const q of free) {
-        if (q.rank !== rank) continue;
+        // почти у всех улиц ни один конец не подходит: их отсеиваем, не разворачивая линию
+        if (q.rank !== rank || (dist(q.p[0], end) > 4 && dist(q.p[q.p.length - 1], end) > 4)) continue;
         for (const line of [q.p, [...q.p].reverse()]) {
           if (dist(line[0], end) > 4) continue;
           const t = turn(prev, end, line[1]);
@@ -175,7 +176,7 @@ function realStreets(raw) {
     const mine = [], big = parts.some((q) => q.rank === 2);
     for (const s of chains(parts).sort((a, b) => b.len - a.len)) {
       const marks = [0.1, 0.3, 0.5, 0.7, 0.9].map((k) => s.p[Math.floor(k * (s.p.length - 1))]);
-      s.twin = mine.find((t) => marks.filter((m) => project(t.p, ...m)[0] < 60).length > 2);
+      s.twin = mine.find((t) => marks.filter((m) => !beyond(t.p, ...m, 60) && project(t.p, ...m)[0] < 60).length > 2);
       mine.push(Object.assign(s, { id, big, name: brief(ru), kind: '', plate: by, label: brief(ru) }));
     }
     list.push(...mine);
@@ -203,9 +204,10 @@ export function nameStreets({ D, city, home }) {
   for (const s of all) {
     // вторая половина дороги с разделителем идёт рядом: имя у неё то же. А одна и та же дорога бывает и в карте двора, и в карте города
     const marks = [0.1, 0.3, 0.5, 0.7, 0.9].map((k) => s.p[Math.floor(k * (s.p.length - 1))]);
-    s.twin = list.find((t) =>
-      marks.filter((m) => project(t.p, ...m)[0] < (t.rank === s.rank && s.rank ? 32 : 7)).length > 3
-    );
+    s.twin = list.find((t) => {
+      const r = t.rank === s.rank && s.rank ? 32 : 7;
+      return marks.filter((m) => !beyond(t.p, ...m, r) && project(t.p, ...m)[0] < r).length > 3;
+    });
     if (s.twin || (s.len > [190, 110, 110][s.rank] && own.push(s) < MAX_NAMES)) list.push(s);
   }
   const far = (s) => project(s.p, ...home)[0];

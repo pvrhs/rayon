@@ -187,9 +187,40 @@ export function raw(a) {
   gl.bindBuffer(gl.COPY_READ_BUFFER, null);
   return d;
 }
+// Рамка и шар вокруг сетки. Числа те же, что у three.js, но вершины читаем прямо из массива: на больших сетках
+// это в несколько раз быстрее, а сеток при загрузке тысячи
+function bounds(geo) {
+  if (geo.boundingSphere && geo.boundingBox) return;
+  const a = geo.attributes.position, P = a?.array;
+  if (!(P instanceof Float32Array) || a.itemSize !== 3 || a.isInterleavedBufferAttribute || !P.length) {
+    if (!geo.boundingSphere) geo.computeBoundingSphere();
+    if (!geo.boundingBox) geo.computeBoundingBox();
+    return;
+  }
+  let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+  for (let i = 0; i < P.length; i += 3) {
+    const x = P[i], y = P[i + 1], z = P[i + 2];
+    if (x < x0) x0 = x;
+    if (x > x1) x1 = x;
+    if (y < y0) y0 = y;
+    if (y > y1) y1 = y;
+    if (z < z0) z0 = z;
+    if (z > z1) z1 = z;
+  }
+  if (!geo.boundingBox) {
+    geo.boundingBox = new THREE.Box3(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x1, y1, z1));
+  }
+  if (geo.boundingSphere) return;
+  const c = new THREE.Vector3((x0 + x1) * 0.5, (y0 + y1) * 0.5, (z0 + z1) * 0.5);
+  let far = 0;
+  for (let i = 0; i < P.length; i += 3) {
+    const x = c.x - P[i], y = c.y - P[i + 1], z = c.z - P[i + 2], d = x * x + y * y + z * z;
+    if (d > far) far = d;
+  }
+  geo.boundingSphere = new THREE.Sphere(c, Math.sqrt(far));
+}
 export function lean(geo) {
-  if (!geo.boundingSphere) geo.computeBoundingSphere();
-  if (!geo.boundingBox) geo.computeBoundingBox();
+  bounds(geo);
   for (const k in geo.attributes) {
     const a = geo.attributes[k];
     // буферы экземпляров и всё, что переписывают на ходу, остаются

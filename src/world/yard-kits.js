@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { box, paint, rod } from '../core/utils.js';
+import { scatter } from './catalog.js';
 import { inside } from './collision.js';
 
 // Дворы за пределами своего: настоящие площадки с карты больше не пустые, у домов сушилки, столы и мусорки.
@@ -563,7 +564,7 @@ export function placeKits({ yards, pitches, houses, cafes, shops, inn, add, pin,
     }
   }
   // у домов: контейнеры у проезда, сушилка, ковёр и стол во дворе
-  const set = [];
+  const set = scatter(90); // дальше 90 м вещи друг другу не мешают
   const clear = (x, z, nx, nz, [hu, hv]) => {
     for (let u = -hu; u <= hu + 0.01; u += hu / 2) {
       for (let v = -hv; v <= hv + 0.01; v += hv / 2) if (!free(...spot(x, z, nx, nz, u, v))) return false;
@@ -571,9 +572,12 @@ export function placeKits({ yards, pitches, houses, cafes, shops, inn, add, pin,
     return flat(x, z, nx, nz, hu, hv);
   };
   const claim = (kind, x, z, nx, nz, color, near) => {
-    if (inn(x, z, 12) || set.some((q) => Math.hypot(q[1] - x, q[2] - z) < (q[0] === kind ? near : 7))) return false;
+    if (
+      inn(x, z, 12) ||
+      set.around(x, z).some((q) => Math.hypot(q[1] - x, q[2] - z) < (q[0] === kind ? near : 7))
+    ) return false;
     if (!clear(x, z, nx, nz, SIZE[kind])) return false;
-    set.push([kind, x, z]);
+    set.add(x, z, [kind, x, z]);
     put(kind, x, z, nx, nz, 1, color);
     for (let u = -SIZE[kind][0]; u <= SIZE[kind][0]; u++) {
       for (let v = -SIZE[kind][1]; v <= SIZE[kind][1]; v++) mark(...spot(x, z, nx, nz, u, v));

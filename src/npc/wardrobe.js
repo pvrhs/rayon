@@ -184,5 +184,19 @@ export async function prepareWardrobe(all, lite, progress, cam, where) {
       suit(f);
     });
   }, 1700);
+  // Кого игра выводит по ходу дела (футболисты, скейтеры, пассажиры), того сначала спрашиваем: готов ли костюм. Нет:
+  // заказываем и выводим, когда сошьют. Одеть сразу тоже можно, но тогда кадр ждёт: четверо это 130 мс
+  suit.ready = (f) => {
+    const light = summer(f);
+    if (f.o.look || f.suits[light ? 'light' : 'warm']) return true;
+    if (f.sewing) return false;
+    f.sewing = true;
+    later(personSteps(f.o, { light, sit: f.sit, lite }), (ready) => {
+      if (!ready) return; // не сшился: такой не выйдет
+      f.sewing = false;
+      if (summer(f) === light) suit(f, true, ready); // иначе сменилось время года: закажем заново
+    });
+    return false;
+  };
   return suit;
 }

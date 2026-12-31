@@ -3,6 +3,7 @@ import { box, merge } from '../core/utils.js';
 import { streetLines } from '../vehicles/traffic.js';
 import { S } from '../core/seasons.js';
 import { TOWN } from './area.js';
+import { catalog } from './catalog.js';
 
 // Низкая оградка на газоне посередине проспекта. Секции ломаются, как оградки во дворе: их знает smashable.js.
 const LONG = 3, CHUNK = 36, BAR = '#8e9391';
@@ -18,11 +19,18 @@ export function buildMedianFence({ scene, world, city, smash, from, to, lite }) 
       ways.push({ ax, az, ux: (bx - ax) / l, uz: (bz - az) / l, l, w: r.w / 2 });
     }
   }
+  const wide = 1.5 * (25 + Math.max(0, ...P.map((q) => q[3] || 0))), // дальше middle ни на что не смотрит
+    wayAt = catalog(ways, ({ ax, az, ux, uz, l }) => [
+      Math.min(ax, ax + ux * l) - wide,
+      Math.min(az, az + uz * l) - wide,
+      Math.max(ax, ax + ux * l) + wide,
+      Math.max(az, az + uz * l) + wide,
+    ]);
   // середина газона между двумя проезжими частями; null, если газона нет или рядом съезд
   const middle = (x, z, ux, uz, half) => {
     let lo = -1e9, hi = 1e9;
     const cross = [];
-    for (const q of ways) {
+    for (const q of wayAt(x, z)) {
       const dx = x - q.ax, dz = z - q.az, t = dx * q.ux + dz * q.uz, R = half + 25;
       if (t < -R || t > q.l + R || Math.abs(dx * q.uz - dz * q.ux) > R) continue;
       const along = Math.abs(q.ux * ux + q.uz * uz) > 0.96;

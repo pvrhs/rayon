@@ -2,7 +2,8 @@ import { chunks, indexed, lean, reach } from '../render/geometry.js';
 import * as THREE from 'three';
 import { box, merge, rod } from '../core/utils.js';
 import { distSeg, inside } from './collision.js';
-import { FAR, farRelief } from './far-relief.js';
+import { FAR, farRelief, yardMap } from './far-relief.js';
+import { ahead } from '../core/remote.js';
 
 // Рельеф. Вся игра считается на ровной земле, а высоту добавляет видеокарта: каждая точка мира поднимается на E(x, z).
 // Поэтому подъезды, лифт, стены и машины работают как раньше. Под домами площадки ровные, лестницы сидят точно в склоне.
@@ -39,16 +40,7 @@ const samp = (x, z) => {
   const e = samp0(x, z), t = d / 8;
   return e + (far.at(x, z) - e) * t * t * (3 - 2 * t);
 };
-const samp0 = (x, z) => {
-  const u = Math.min(M - 1.001, Math.max(0, (x + HALF) * S - 0.5)),
-    v = Math.min(M - 1.001, Math.max(0, (z + HALF) * S - 0.5)),
-    i = u | 0,
-    j = v | 0,
-    a = u - i,
-    b = v - j,
-    k = j * M + i;
-  return (F[k] * (1 - a) + F[k + 1] * a) * (1 - b) + (F[k + M] * (1 - a) + F[k + M + 1] * a) * b;
-};
+const samp0 = yardMap(F, M, HALF);
 const ss = (a, b, x) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
@@ -179,6 +171,7 @@ export function rigid(o) {
 }
 
 // ── карта высот из data/relief.json ──
+// Двор готов, как только функция вернулась. Землю за двором досчитывает фоновый поток: кому она нужна, ждёт relief.ready()
 export function loadRelief(D) {
   const q = D.relief, n = q.n, bin = atob(q.d), A = new Float32Array(n * n);
   for (let i = 0, s = 0; i < n; i++) A[i] = s += q.r[i];
@@ -325,11 +318,17 @@ export function loadRelief(D) {
     };
     plan.push({ s, fl, at, H, hw });
   }
+  // даль подводят к двору по высотам до округления, поэтому карта двора уходит потоку копией
+  let F0 = F.slice(), heights = ahead('дальний рельеф', [D.city, q.far, F0, M, HALF], true);
   // одна картинка на двоих: снизу двор, сверху весь район. Лишняя текстура не лезет в 16 разрешённых
-  far = farRelief(D.city, q.far, samp0, HALF);
   const hf = THREE.DataUtils;
   let O = new Uint16Array(M * M * 4);
-  for (let k = 0; k < M * M; k++) for (const t of [0, 1]) O[(M * M + k) * 2 + t] = far.half(k, t);
+  const farHalf = () => {
+    for (let k = 0; k < M * M; k++) {
+      O[(M * M + k) * 2] = far.half(k, 0);
+      O[(M * M + k) * 2 + 1] = far.half(k, 1);
+    }
+  };
   for (let k = 0; k < M * M; k++) {
     O[k * 2] = hf.toHalfFloat(F[k]);
     F[k] = hf.fromHalfFloat(O[k * 2]);
@@ -341,21 +340,31 @@ export function loadRelief(D) {
   // карта уже на видеокарте: 8 МБ в памяти отпускаем, из F, G и дальнего рельефа её можно собрать заново
   t.onUpdate = () => (t.image.data = O = null);
   uE.value = t;
+  let coming = null;
+  relief.ready = () =>
+    coming ||= heights().then((map) => {
+      far = farRelief(map, D.city, q.far, yardMap(F0, M, HALF), HALF);
+      F0 = heights = null;
+      if (O) farHalf();
+      else whole();
+      t.needsUpdate = true;
+    });
+  // собрать картинку заново: память под неё отпущена, как только она ушла на видеокарту
+  const whole = () => {
+    O = t.image.data = new Uint16Array(M * M * 4);
+    if (far) farHalf();
+    for (let k = 0; k < M * M; k++) {
+      O[k * 2] = hf.toHalfFloat(F[k]);
+      O[k * 2 + 1] = hf.toHalfFloat(G[k]);
+    }
+  };
   relief.near = (x, z) => {
     const i = Math.round((x + HALF) * S - 0.5), j = Math.round((z + HALF) * S - 0.5);
     return i < 0 || j < 0 || i >= M || j >= M ? 9 : G[j * M + i];
   };
   // дыра в земле под полом: внутри контура земля не рисуется
   relief.cut = (ring) => {
-    if (!O) {
-      O = t.image.data = new Uint16Array(M * M * 4);
-      for (let k = 0; k < M * M; k++) {
-        O[(M * M + k) * 2] = far.half(k, 0);
-        O[(M * M + k) * 2 + 1] = far.half(k, 1);
-        O[k * 2] = hf.toHalfFloat(F[k]);
-        O[k * 2 + 1] = hf.toHalfFloat(G[k]);
-      }
-    }
+    if (!O) whole();
     each(ring, 1, (k, x, z) => {
       let d = 9;
       ring.forEach((p, i) => {
@@ -370,8 +379,8 @@ export function loadRelief(D) {
     on: true,
     tex: uE,
     at: samp,
-    depth: (x, z) => (relief.ice ? 0 : far.depth(x, z)),
-    level: far.level,
+    depth: (x, z) => (relief.ice || !far ? 0 : far.depth(x, z)),
+    level: (p) => far.level(p),
     grad: (
       x,
       z,

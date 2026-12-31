@@ -48,6 +48,7 @@ export class ObstacleGrid {
   constructor(segments) {
     this.segments = segments;
     this.cells = new Map();
+    this.parked = new Map(); // стенки машин на стоянках: их тысячи, а едут единицы
     this.onFoot = [];
     this.always = [];
     this.ids = [];
@@ -57,6 +58,7 @@ export class ObstacleGrid {
   }
   reset() {
     this.cells.clear();
+    this.parked.clear();
     this.onFoot.length = this.always.length = this.count = 0;
   }
   remove(list, o) {
@@ -65,19 +67,35 @@ export class ObstacleGrid {
     list.splice(i, 1);
     if (i < this.count) this.reset();
   }
+  // Стенка машины сдвинулась с места: из клеток она выпала, дальше её проверяем на каждый запрос.
+  // Когда сетка соберётся заново, снова встанет в клетку, уже в новую
+  astray(o) {
+    if (o.astray || !(o.no < this.count) || this.list[o.no] !== o) return;
+    o.astray = true;
+    this.onFoot.push(o.no);
+  }
   // При загрузке двора препятствия добавляются между запросами. Достраиваем только хвост.
   sync(list) {
     if (list !== this.list || list.length < this.count) this.reset();
     this.list = list;
     for (let i = this.count; i < list.length; i++) {
       const o = list[i];
+      let cells = this.cells;
       this.seen[i] = 0;
       if (this.segments ? o.car || o.moving : o.man || o.loose) {
         // Подвижные проверяем по текущим координатам. Колёса и камера пропускают
         // машины, людей и предметы. Автобус то едет по маршруту, то получает car.
-        if (this.segments && (o.moving || o.cam)) this.always.push(i);
-        else this.onFoot.push(i);
-        continue;
+        if (this.segments && (o.moving || o.cam)) {
+          this.always.push(i);
+          continue;
+        }
+        if (!this.segments) {
+          this.onFoot.push(i);
+          continue;
+        }
+        o.no = i;
+        o.astray = false;
+        cells = this.parked;
       }
       const x0 = cell(this.segments ? Math.min(o.ax, o.bx) : o[0] - o[2]),
         x1 = cell(this.segments ? Math.max(o.ax, o.bx) : o[0] + o[2]),
@@ -90,8 +108,8 @@ export class ObstacleGrid {
       for (let x = x0; x <= x1; x++) {
         for (let z = z0; z <= z1; z++) {
           const k = key(x, z);
-          let a = this.cells.get(k);
-          if (!a) this.cells.set(k, a = []);
+          let a = cells.get(k);
+          if (!a) cells.set(k, a = []);
           a.push(i);
         }
       }
@@ -128,8 +146,9 @@ export class ObstacleGrid {
     this.stamp++;
     for (let x = a; x <= b; x++) {
       for (let z = c; z <= d; z++) {
-        const bucket = this.cells.get(key(x, z));
+        const k = key(x, z), bucket = this.cells.get(k), cars = onFoot && this.parked.get(k);
         if (bucket) this.collect(bucket, x0, z0, x1, z1, after);
+        if (cars) this.collect(cars, x0, z0, x1, z1, after);
       }
     }
     if (this.always.length) this.collect(this.always, x0, z0, x1, z1, after);

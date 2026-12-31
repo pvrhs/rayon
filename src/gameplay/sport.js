@@ -131,7 +131,7 @@ export function makeSport({ scene, world, G, M, loose, life, audio, talk, people
   const mind = (f, dt, t) => {
     const p = f.g.position, far = Math.hypot(A.x - PITCH.x, A.z - PITCH.z);
     if (f.gone) {
-      if (far < 130 && !api.dark()) {
+      if (far < 130 && !api.dark() && life.suit.ready(f)) {
         f.gone = false;
         f.g.visible = true;
         f.dead = 0;

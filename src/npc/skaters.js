@@ -366,7 +366,7 @@ export function makeSkaters({ life, skate, world, audio, talk, people, lite, api
             q.lane = null;
             q.hurt = true;
           }
-          if (far < 125 && far > (q.hurt ? 45 : 0) && !night && slow <= 0 && !f.med) {
+          if (far < 125 && far > (q.hurt ? 45 : 0) && !night && slow <= 0 && !f.med && life.suit.ready(f)) {
             slow = lite ? 0.7 : 0.3;
             q.hurt = false;
             f.gone = false;

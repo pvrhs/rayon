@@ -14,6 +14,7 @@ import { buildForestFloor } from './forest-floor.js';
 import { buildStreet } from './street.js';
 import { buildTrails } from './trail-details.js';
 import { rng } from '../core/utils.js';
+import { catalog } from './catalog.js';
 import { distSeg, inside } from './collision.js';
 
 export async function plantTrees(
@@ -30,6 +31,7 @@ export async function plantTrees(
     len,
     lotG,
     mainAt,
+    maps,
     porches,
     roadDist,
     scene,
@@ -68,6 +70,7 @@ export async function plantTrees(
   // На телефоне деревья те же самые, просто каждое третье-четвёртое пропускаем
   const luck = (a, b, c = 0) => rng((Math.imul(a, 73856093) ^ Math.imul(b, 19349663) ^ Math.imul(c, 83492791)) >>> 0),
     spot = (x, z) => luck(Math.round(x * 4), Math.round(z * 4), 515);
+  const carAt = catalog(autos.cars, ({ pos: { x, z } }) => [x - 4, z - 4, x + 4, z + 4]);
   let thin = false;
   const tree = (k, x, z, s = 1) => {
     if (Math.hypot(x - 14, z - 223) < 7) return; // вход в банк не загораживать
@@ -98,8 +101,8 @@ export async function plantTrees(
       }
       const d = near(X, Z),
         play = D.play.some((p) => inside(X, Z, p.p)),
-        dc = autos.cars.reduce((m, o) => Math.min(m, Math.abs(o.pos.x - X) + Math.abs(o.pos.z - Z)), 99);
-      if (d < 1.4 || play || dc < 3.6) continue;
+        car = carAt(X, Z).some((o) => Math.abs(o.pos.x - X) + Math.abs(o.pos.z - Z) < 3.6);
+      if (d < 1.4 || play || car) continue;
       thin = r() < 0.3;
       if (d < 3.6) {
         if (q < 0.4) tree('bush', X, Z, r.range(0.7, 1));
@@ -256,7 +259,7 @@ export async function plantTrees(
   G.walkAt = walk0;
   // город вокруг двора
   await breath(42);
-  const city = buildCity({ scene, D, T, world, trees: forest, lite });
+  const city = await buildCity({ scene, D, T, world, trees: forest, lite, breath, maps: await maps() });
   forest.far();
   {
     const h = G.height, a = G.roadAt, w = G.walkAt;
